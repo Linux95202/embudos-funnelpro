@@ -16,11 +16,11 @@ import CountdownTimer from './CountdownTimer.jsx';
 import YapeCheckoutModal from './YapeCheckoutModal.jsx';
 import { parseVideoUrl, buildHotmartCheckoutUrl } from '../utils/media.js';
 
-const ICON_MAP = {
-  zap: Zap,
-  shield: ShieldCheck,
-  truck: Truck,
-  check: CheckCircle2,
+const BENEFIT_IMAGE_MAP = {
+  zap: '/logos/benefit-zap.png',
+  shield: '/logos/benefit-shield.png',
+  truck: '/logos/benefit-truck.png',
+  check: '/logos/benefit-check.png',
 };
 
 export default function FunnelRenderer({ funnel, isPreview = false, onTrack }) {
@@ -481,18 +481,28 @@ export default function FunnelRenderer({ funnel, isPreview = false, onTrack }) {
               </div>
               <div className="space-y-2.5">
                 {content.benefits.map((b, idx) => {
-                  const Icon = ICON_MAP[b.icon] || CheckCircle2;
+                  const benefitImg = BENEFIT_IMAGE_MAP[b.icon] || BENEFIT_IMAGE_MAP.check;
                   return (
                     <div
                       key={idx}
                       className="flex items-start gap-3.5 p-3.5 rounded-2xl bg-gradient-to-br from-white to-slate-50 border border-slate-200/80 shadow-sm relative overflow-hidden"
                     >
                       <div
-                        className="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 text-white shadow-md relative"
-                        style={{ backgroundColor: primaryColor }}
+                        className="w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 shadow-sm relative border"
+                        style={{
+                          backgroundColor: `${primaryColor}12`,
+                          borderColor: `${primaryColor}30`,
+                        }}
                       >
-                        <Icon className="w-5 h-5" />
-                        <span className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black flex items-center justify-center shadow">
+                        <img
+                          src={benefitImg}
+                          alt={b.title}
+                          className="w-8 h-8 object-contain drop-shadow-sm"
+                        />
+                        <span
+                          className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full text-white text-[10px] font-black flex items-center justify-center shadow"
+                          style={{ backgroundColor: primaryColor }}
+                        >
                           {idx + 1}
                         </span>
                       </div>
