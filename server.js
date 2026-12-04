@@ -1,0 +1,914 @@
+import express from 'express';
+import cors from 'cors';
+import fs from 'fs';
+import path from 'path';
+import crypto from 'crypto';
+import { fileURLToPath } from 'url';
+import nodemailer from 'nodemailer';
+import { createDefaultFunnel } from './src/defaultFunnel.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const app = express();
+const PORT = process.env.PORT || 3000;
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'admin2026';
+const AUTH_SECRET = process.env.AUTH_SECRET || 'funnelpro_hmac_secret_2026';
+
+function createAuthToken() {
+  const payload = `admin:${Date.now()}`;
+  const sig = crypto.createHmac('sha256', AUTH_SECRET).update(payload).digest('hex');
+  return `${payload}.${sig}`;
+}
+
+function verifyAuthToken(token) {
+  if (!token || typeof token !== 'string') return false;
+  const lastDot = token.lastIndexOf('.');
+  if (lastDot === -1) return false;
+  const payload = token.slice(0, lastDot);
+  const sig = token.slice(lastDot + 1);
+  const expected = crypto.createHmac('sha256', AUTH_SECRET).update(payload).digest('hex');
+  if (sig.length !== expected.length) return false;
+  return crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected));
+}
+
+function parseCookies(req) {
+  const header = req.headers.cookie || '';
+  const cookies = {};
+  for (const part of header.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx > 0) {
+      const k = part.slice(0, idx).trim();
+      const v = decodeURIComponent(part.slice(idx + 1).trim());
+      cookies[k] = v;
+    }
+  }
+  return cookies;
+}
+
+function isAdminAuthenticated(req) {
+  const cookies = parseCookies(req);
+  return verifyAuthToken(cookies.funnelpro_auth);
+}
+
+function requireAdmin(req, res, next) {
+  if (isAdminAuthenticated(req)) {
+    return next();
+  }
+  return res.status(401).json({ error: 'No autorizado. Inicia sesión primero.' });
+}
+
+const DATA_DIR = path.join(__dirname, 'data');
+const FUNNELS_FILE = path.join(DATA_DIR, 'funnels.json');
+const ORDERS_FILE = path.join(DATA_DIR, 'orders.json');
+const SMTP_FILE = path.join(DATA_DIR, 'smtp.json');
+
+app.use(cors());
+app.use(express.json({ limit: '10mb' }));
+
+function ensureDataFile() {
+  if (!fs.existsSync(DATA_DIR)) {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+  }
+  if (!fs.existsSync(FUNNELS_FILE)) {
+    const seed = [createDefaultFunnel()];
+    fs.writeFileSync(FUNNELS_FILE, JSON.stringify(seed, null, 2), 'utf-8');
+  }
+  if (!fs.existsSync(ORDERS_FILE)) {
+    fs.writeFileSync(ORDERS_FILE, JSON.stringify([], null, 2), 'utf-8');
+  }
+}
+
+function readOrders() {
+  ensureDataFile();
+  return JSON.parse(fs.readFileSync(ORDERS_FILE, 'utf-8'));
+}
+
+function writeOrders(orders) {
+  ensureDataFile();
+  fs.writeFileSync(ORDERS_FILE, JSON.stringify(orders, null, 2), 'utf-8');
+}
+
+function readFunnels() {
+  ensureDataFile();
+  const raw = fs.readFileSync(FUNNELS_FILE, 'utf-8');
+  return JSON.parse(raw);
+}
+
+function writeFunnels(funnels) {
+  ensureDataFile();
+  fs.writeFileSync(FUNNELS_FILE, JSON.stringify(funnels, null, 2), 'utf-8');
+}
+
+function sanitizeSlug(slug) {
+  return String(slug || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9-]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 60);
+}
+
+// Auth endpoints (password-only admin login)
+app.get('/api/auth/status', (req, res) => {
+  res.json({ authenticated: isAdminAuthenticated(req) });
+});
+
+app.post('/api/auth/login', (req, res) => {
+  const { password } = req.body || {};
+  if (String(password || '') === ADMIN_PASSWORD) {
+    const token = createAuthToken();
+    res.setHeader(
+      'Set-Cookie',
+      `funnelpro_auth=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${60 * 60 * 24 * 7}`
+    );
+    return res.json({ ok: true });
+  }
+  return res.status(401).json({ error: 'Contraseña incorrecta' });
+});
+
+app.post('/api/auth/logout', (req, res) => {
+  res.setHeader('Set-Cookie', 'funnelpro_auth=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0');
+  res.json({ ok: true });
+});
+
+// List all funnels (admin)
+app.get('/api/funnels', requireAdmin, (req, res) => {
+  try {
+    const funnels = readFunnels();
+    res.json(funnels);
+  } catch (err) {
+    res.status(500).json({ error: 'Error al leer embudos', details: err.message });
+  }
+});
+
+// Get funnel by slug (for public /f/:slug URL)
+app.get('/api/funnels/slug/:slug', (req, res) => {
+  try {
+    const funnels = readFunnels();
+    const funnel = funnels.find((f) => f.slug === req.params.slug);
+    if (!funnel) {
+      return res.status(404).json({ error: 'Embudo no encontrado' });
+    }
+    res.json(funnel);
+  } catch (err) {
+    res.status(500).json({ error: 'Error al obtener embudo', details: err.message });
+  }
+});
+
+// Get funnel by id (admin)
+app.get('/api/funnels/:id', requireAdmin, (req, res) => {
+  try {
+    const funnels = readFunnels();
+    const funnel = funnels.find((f) => f.id === req.params.id);
+    if (!funnel) {
+      return res.status(404).json({ error: 'Embudo no encontrado' });
+    }
+    res.json(funnel);
+  } catch (err) {
+    res.status(500).json({ error: 'Error al obtener embudo', details: err.message });
+  }
+});
+
+// Create new funnel (admin)
+app.post('/api/funnels', requireAdmin, (req, res) => {
+  try {
+    const funnels = readFunnels();
+    const payload = req.body || {};
+    let baseSlug = sanitizeSlug(payload.slug || payload.name || 'nuevo-embudo') || 'embudo';
+    let slug = baseSlug;
+    let counter = 1;
+    while (funnels.some((f) => f.slug === slug)) {
+      slug = `${baseSlug}-${counter++}`;
+    }
+
+    const newFunnel = createDefaultFunnel({
+      ...payload,
+      id: `fnl_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      slug,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      stats: { views: 0, buyClicks: 0, proofClicks: 0 },
+    });
+
+    funnels.unshift(newFunnel);
+    writeFunnels(funnels);
+    res.status(201).json(newFunnel);
+  } catch (err) {
+    res.status(500).json({ error: 'Error al crear embudo', details: err.message });
+  }
+});
+
+// Update funnel (admin)
+app.put('/api/funnels/:id', requireAdmin, (req, res) => {
+  try {
+    const funnels = readFunnels();
+    const idx = funnels.findIndex((f) => f.id === req.params.id);
+    if (idx === -1) {
+      return res.status(404).json({ error: 'Embudo no encontrado' });
+    }
+
+    const payload = req.body || {};
+    let slug = sanitizeSlug(payload.slug || funnels[idx].slug);
+    if (!slug) {
+      return res.status(400).json({ error: 'La URL personalizada (slug) no puede estar vacía' });
+    }
+    if (funnels.some((f, i) => i !== idx && f.slug === slug)) {
+      return res.status(409).json({ error: `La URL "/f/${slug}" ya está en uso por otro embudo` });
+    }
+
+    const updated = {
+      ...funnels[idx],
+      ...payload,
+      id: funnels[idx].id,
+      slug,
+      stats: funnels[idx].stats || { views: 0, buyClicks: 0, proofClicks: 0 },
+      updatedAt: new Date().toISOString(),
+    };
+
+    funnels[idx] = updated;
+    writeFunnels(funnels);
+    res.json(updated);
+  } catch (err) {
+    res.status(500).json({ error: 'Error al actualizar embudo', details: err.message });
+  }
+});
+
+// Delete funnel (admin)
+app.delete('/api/funnels/:id', requireAdmin, (req, res) => {
+  try {
+    const funnels = readFunnels();
+    const filtered = funnels.filter((f) => f.id !== req.params.id);
+    if (filtered.length === funnels.length) {
+      return res.status(404).json({ error: 'Embudo no encontrado' });
+    }
+    writeFunnels(filtered);
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ error: 'Error al eliminar embudo', details: err.message });
+  }
+});
+
+// Track funnel conversion events
+app.post('/api/funnels/:id/track', (req, res) => {
+  try {
+    const { event } = req.body || {};
+    const funnels = readFunnels();
+    const idx = funnels.findIndex((f) => f.id === req.params.id);
+    if (idx === -1) {
+      return res.status(404).json({ error: 'Embudo no encontrado' });
+    }
+    const stats = funnels[idx].stats || { views: 0, buyClicks: 0, proofClicks: 0 };
+    if (event === 'view') stats.views += 1;
+    if (event === 'buy_click') stats.buyClicks += 1;
+    if (event === 'proof_click') stats.proofClicks += 1;
+    funnels[idx].stats = stats;
+    writeFunnels(funnels);
+    res.json(stats);
+  } catch (err) {
+    res.status(500).json({ error: 'Error al registrar evento', details: err.message });
+  }
+});
+
+// Orders / Leads endpoints (POST is public from funnel checkout; GET/PATCH/DELETE are admin)
+app.get('/api/orders', requireAdmin, (req, res) => {
+  try {
+    res.json(readOrders());
+  } catch (err) {
+    res.status(500).json({ error: 'Error al leer pedidos', details: err.message });
+  }
+});
+
+app.post('/api/orders', (req, res) => {
+  try {
+    const orders = readOrders();
+    const body = req.body || {};
+    const newOrder = {
+      id: `ord_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      funnelId: body.funnelId || '',
+      funnelName: body.funnelName || '',
+      slug: body.slug || '',
+      customerEmail: String(body.customerEmail || body.customerContact || '').trim().toLowerCase(),
+      customerName: String(body.customerName || body.customerEmail || 'Cliente').trim(),
+      customerContact: String(body.customerEmail || body.customerContact || '').trim(),
+      offerTitle: String(body.offerTitle || '').trim(),
+      amount: Number(body.amount || 0),
+      currency: body.currency || 'S/',
+      status: 'pendiente',
+      createdAt: new Date().toISOString(),
+    };
+    orders.unshift(newOrder);
+    writeOrders(orders);
+    res.status(201).json(newOrder);
+  } catch (err) {
+    res.status(500).json({ error: 'Error al guardar pedido', details: err.message });
+  }
+});
+
+app.patch('/api/orders/:id', requireAdmin, (req, res) => {
+  try {
+    const orders = readOrders();
+    const idx = orders.findIndex((o) => o.id === req.params.id);
+    if (idx === -1) return res.status(404).json({ error: 'Pedido no encontrado' });
+    orders[idx] = { ...orders[idx], status: req.body?.status || orders[idx].status };
+    writeOrders(orders);
+    res.json(orders[idx]);
+  } catch (err) {
+    res.status(500).json({ error: 'Error al actualizar pedido', details: err.message });
+  }
+});
+
+app.delete('/api/orders/:id', requireAdmin, (req, res) => {
+  try {
+    const orders = readOrders();
+    writeOrders(orders.filter((o) => o.id !== req.params.id));
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ error: 'Error al eliminar pedido', details: err.message });
+  }
+});
+
+// Remarketing: list unique captured customer emails (admin)
+app.get('/api/remarketing/emails', requireAdmin, (req, res) => {
+  try {
+    const orders = readOrders();
+    const map = new Map();
+    for (const ord of orders) {
+      const raw = (ord.customerEmail || ord.customerContact || '').trim().toLowerCase();
+      if (!raw || !raw.includes('@')) continue;
+      if (!map.has(raw)) {
+        map.set(raw, {
+          email: raw,
+          lastProduct: ord.funnelName || 'Producto',
+          lastOffer: ord.offerTitle || '',
+          lastDate: ord.createdAt,
+          count: 1,
+        });
+      } else {
+        const item = map.get(raw);
+        item.count += 1;
+      }
+    }
+    res.json(Array.from(map.values()));
+  } catch (err) {
+    res.status(500).json({ error: 'Error al obtener correos', details: err.message });
+  }
+});
+
+// Remarketing SMTP config (admin)
+app.get('/api/remarketing/smtp', requireAdmin, (req, res) => {
+  try {
+    if (!fs.existsSync(SMTP_FILE)) {
+      return res.json({ configured: false, host: 'smtp.gmail.com', port: 465, user: '', fromName: 'Ofertas Exclusivas' });
+    }
+    const cfg = JSON.parse(fs.readFileSync(SMTP_FILE, 'utf-8'));
+    res.json({
+      configured: Boolean(cfg.user && cfg.pass),
+      host: cfg.host || 'smtp.gmail.com',
+      port: cfg.port || 465,
+      user: cfg.user || '',
+      fromName: cfg.fromName || 'Ofertas Exclusivas',
+    });
+  } catch (err) {
+    res.status(500).json({ error: 'Error al leer SMTP', details: err.message });
+  }
+});
+
+app.post('/api/remarketing/smtp', requireAdmin, (req, res) => {
+  try {
+    const { host = 'smtp.gmail.com', port = 465, user = '', pass = '', fromName = 'Ofertas Exclusivas' } = req.body || {};
+    let existing = {};
+    if (fs.existsSync(SMTP_FILE)) {
+      existing = JSON.parse(fs.readFileSync(SMTP_FILE, 'utf-8'));
+    }
+    const next = {
+      host: String(host).trim(),
+      port: Number(port) || 465,
+      user: String(user).trim(),
+      pass: pass ? String(pass) : existing.pass || '',
+      fromName: String(fromName).trim(),
+    };
+    ensureDataFile();
+    fs.writeFileSync(SMTP_FILE, JSON.stringify(next, null, 2), 'utf-8');
+    res.json({ ok: true, configured: Boolean(next.user && next.pass) });
+  } catch (err) {
+    res.status(500).json({ error: 'Error al guardar SMTP', details: err.message });
+  }
+});
+
+// Remarketing: send campaign emails via configured SMTP (admin)
+app.post('/api/remarketing/send', requireAdmin, async (req, res) => {
+  try {
+    const { emails = [], subject = '', message = '', funnelUrl = '' } = req.body || {};
+    const validEmails = emails.filter((e) => typeof e === 'string' && e.includes('@'));
+    if (validEmails.length === 0) {
+      return res.status(400).json({ error: 'No hay correos válidos seleccionados.' });
+    }
+    if (!subject.trim() || !message.trim()) {
+      return res.status(400).json({ error: 'El asunto y el mensaje son obligatorios.' });
+    }
+    if (!fs.existsSync(SMTP_FILE)) {
+      return res.status(400).json({ error: 'Configura primero tu correo SMTP (ej. Gmail + Contraseña de aplicación) para enviar directo.' });
+    }
+    const cfg = JSON.parse(fs.readFileSync(SMTP_FILE, 'utf-8'));
+    if (!cfg.user || !cfg.pass) {
+      return res.status(400).json({ error: 'Falta usuario o contraseña SMTP.' });
+    }
+
+    const transporter = nodemailer.createTransport({
+      host: cfg.host || 'smtp.gmail.com',
+      port: Number(cfg.port) || 465,
+      secure: Number(cfg.port) === 465,
+      auth: { user: cfg.user, pass: cfg.pass },
+    });
+
+    const htmlBody = `
+      <div style="font-family: Arial, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 16px;">
+        <div style="white-space: pre-line; font-size: 15px; line-height: 1.6; color: #1e293b;">${message
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')}</div>
+        ${
+          funnelUrl
+            ? `<div style="margin-top: 24px; text-align: center;">
+                <a href="${funnelUrl}" style="display: inline-block; background: #16a34a; color: #ffffff; font-weight: bold; text-decoration: none; padding: 14px 28px; border-radius: 12px; font-size: 16px;">VER OFERTA EXCLUSIVA AHORA →</a>
+               </div>`
+            : ''
+        }
+      </div>
+    `;
+
+    let sentCount = 0;
+    for (const to of validEmails) {
+      await transporter.sendMail({
+        from: `"${cfg.fromName || 'Ofertas Exclusivas'}" <${cfg.user}>`,
+        to,
+        subject: subject.trim(),
+        text: funnelUrl ? `${message}\n\nVer oferta: ${funnelUrl}` : message,
+        html: htmlBody,
+      });
+      sentCount += 1;
+    }
+
+    res.json({ ok: true, sentCount });
+  } catch (err) {
+    res.status(500).json({ error: `Error al enviar correos: ${err.message}` });
+  }
+});
+
+// Free & Open AI Funnel Generator (admin)
+app.post('/api/ai/generate-funnel', requireAdmin, async (req, res) => {
+  const { productTitle, currency = 'S/', adReference = '', angle = 'oferta', targetPrice = '' } = req.body || {};
+  const rawTitle = String(productTitle || '').trim();
+  if (!rawTitle) {
+    return res.status(400).json({ error: 'Escribe el nombre o tema de tu producto.' });
+  }
+  // Clean slug-like dashes if user typed e.g. "mega-pack-de-25000-amigurumis"
+  const title = rawTitle.includes('-') && !rawTitle.includes(' ')
+    ? rawTitle
+        .split('-')
+        .filter(Boolean)
+        .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+        .join(' ')
+    : rawTitle;
+
+  const parsedTargetPrice = Number(targetPrice);
+  const hasTargetPrice = Number.isFinite(parsedTargetPrice) && parsedTargetPrice > 0;
+
+  const angleDescriptions = {
+    dolor: 'ÁNGULO DOLOR/PROBLEMA: Abre atacando la frustración o pérdida de tiempo que sufre el cliente sin este producto, y preséntalo como la solución inmediata.',
+    oferta: 'ÁNGULO OFERTA IRRESISTIBLE: Enfócate en el descuento único por tiempo limitado, el ahorro masivo frente al precio normal y los bonos incluidos hoy.',
+    transformacion: 'ÁNGULO TRANSFORMACIÓN/BENEFICIO: Enfócate en el resultado deseado que el cliente logrará hoy mismo de forma fácil y rápida.',
+    autoridad: 'ÁNGULO MEGA PACK / COLECCIÓN PRO: Resalta la cantidad masiva de contenido/calidad, orden profesional y el valor total acumulado por una fracción del precio.',
+  };
+  const selectedAngleInstruction = angleDescriptions[angle] || angleDescriptions.oferta;
+
+  // Try fetching brief public context via DuckDuckGo Instant Answer API (free, no key)
+  let webContext = '';
+  try {
+    const ddgCtrl = new AbortController();
+    const ddgTimer = setTimeout(() => ddgCtrl.abort(), 3500);
+    const ddgRes = await fetch(
+      `https://api.duckduckgo.com/?q=${encodeURIComponent(title)}&format=json&no_html=1&skip_disambig=1`,
+      { signal: ddgCtrl.signal }
+    );
+    clearTimeout(ddgTimer);
+    if (ddgRes.ok) {
+      const ddg = await ddgRes.json();
+      if (ddg?.AbstractText) {
+        webContext = ddg.AbstractText.slice(0, 350);
+      }
+    }
+  } catch {
+    // Context lookup is optional
+  }
+
+  const prompt = `Eres un experto senior en embudos de venta directa para Meta Ads y TikTok Ads en Perú/Latam (cobro por Yape y entrega/verificación por WhatsApp).
+
+PRODUCTO A VENDER: "${title}"
+MONEDA: "${currency}"
+${hasTargetPrice ? `PRECIO DE OFERTA OBJETIVO: ${currency} ${parsedTargetPrice} (el precio normal "originalPrice" debe ser significativamente mayor para mostrar un gran ahorro, y el Pack Pro debe costar aprox 1.6x-2x del precio objetivo con muchos más bonos).` : ''}
+${selectedAngleInstruction}
+${webContext ? `CONTEXTO DEL PRODUCTO: "${webContext}"` : ''}
+${adReference ? `REFERENCIA DE ANUNCIO (Meta/TikTok Ads): "${adReference}"` : ''}
+
+REGLAS DE COPYWRITING DE ALTO IMPACTO:
+- El "headline" NO debe ser solo el nombre del producto; debe ser un GANCHO (hook) magnético que detenga el scroll de alguien que viene de TikTok Ads o Meta Ads (con beneficio claro o número concreto).
+- El "buyButtonText" debe ser en primera persona o acción urgente (ej. "¡QUIERO MI ACCESO HOY!" o "¡SÍ, LO QUIERO CON YAPE!").
+- El "valueStack" debe listar 3 elementos concretos y atractivos que el cliente recibe hoy con "${title}".
+
+PASO 1 (OBLIGATORIO): Analiza qué es exactamente "${title}":
+- ¿Es un PRODUCTO DIGITAL (ej. skills de Claude/IA, prompts, packs de amigurumis en PDF, ebooks, plantillas, cursos, software, archivos descargables)?
+  -> Si es DIGITAL: TODO el embudo debe hablar de ENTREGA INMEDIATA DIGITAL (archivos, PDFs, instrucciones, prompts, acceso por enlace/WhatsApp al instante tras enviar la captura de Yape). ¡PROHIBIDO mencionar envíos físicos, courier, Lima/provincias o "1 Unidad / 2 Unidades"! Las ofertas deben ser niveles digitales (ej. "Pack Esencial" vs "Mega Pack Pro + Bonos/Actualizaciones").
+- ¿Es un PRODUCTO FÍSICO (ej. audífonos, proyector, ropa, cosmético, gadget)?
+  -> Si es FÍSICO: habla de envío rápido, packs por cantidad o combos, y garantía física.
+- ¿Es un SERVICIO / MENTORÍA?
+  -> Adapta ofertas a sesiones, planes o cupos.
+
+PASO 2 (COLORES DE MARCA): Elige primaryColor y ctaColor según la marca o nicho real de "${title}":
+- Ejemplos: Claude/Anthropic -> primaryColor "#D97757" (terracota Claude) o "#1F1E1D", ctaColor "#16A34A"; Amigurumis/Manualidades/Belleza -> primaryColor "#DB2777" o "#9333EA", ctaColor "#0D9488"; Tech/Gaming -> "#1D4ED8" o "#0F172A"; Fitness -> "#EA580C". Nunca uses siempre el mismo color.
+
+Devuelve ÚNICAMENTE un objeto JSON válido (sin markdown) con esta estructura:
+{
+  "productType": "digital" | "fisico" | "servicio",
+  "name": "Nombre corto interno del embudo",
+  "slug": "slug-url-limpio",
+  "theme": {
+    "primaryColor": "#hex",
+    "ctaColor": "#hex",
+    "accentColor": "#f59e0b"
+  },
+  "header": {
+    "topBarText": "Barra superior acorde al tipo de producto (ej. descarga inmediata o envío gratis)"
+  },
+  "hero": {
+    "badgeText": "Etiqueta corta llamativa (ej. ACCESO INMEDIATO -60% DCTO o OFERTA LIMITADA)",
+    "headline": "Titular específico que explique claramente qué logra el comprador con ${title}",
+    "subheadline": "Subtítulo específico mencionando qué incluye exactamente (archivos/instrucciones si es digital, o características si es físico) y pago rápido por Yape",
+    "rating": 4.9,
+    "reviewsCount": 264
+  },
+  "urgency": {
+    "timerLabel": "Texto de urgencia acorde al producto",
+    "stockRemaining": 7,
+    "stockText": "Texto de cupos o unidades limitadas usando {stock}"
+  },
+  "pricing": {
+    "originalPrice": 99,
+    "offerPrice": 39,
+    "discountBadge": "AHORRAS 60%",
+    "offers": [
+      {
+        "id": "off_1",
+        "title": "Opción 1 específica para ${title}",
+        "subtitle": "Qué incluye exactamente esta opción",
+        "price": 39,
+        "originalPrice": 99,
+        "badge": ""
+      },
+      {
+        "id": "off_2",
+        "title": "Opción 2 (Pack Completo / Más Vendido) específica para ${title}",
+        "subtitle": "Qué bonos o extras incluye",
+        "price": 59,
+        "originalPrice": 179,
+        "badge": "MÁS VENDIDO 🔥"
+      }
+    ]
+  },
+  "cta": {
+    "buyButtonText": "Texto específico del botón de compra (ej. DESCARGAR AHORA CON YAPE o COMPRAR CON YAPE)",
+    "buyButtonSubtext": "Subtexto de confianza acorde (ej. Entrega digital al instante tras verificar tu Yape)",
+    "whatsappDirectText": "Texto botón dudas",
+    "whatsappDirectMessage": "Mensaje de consulta específico sobre ${title}"
+  },
+  "payment": {
+    "yapeInstructions": "Escanea el QR o yapea al número indicado por el monto exacto.",
+    "proofButtonText": "Enviar captura de pago por WhatsApp",
+    "proofMessageTemplate": "Hola! Acabo de yapear {monto} por \\"{producto}\\" ({oferta}). Adjunto mi captura para recibir mi pedido."
+  },
+  "content": {
+    "benefits": [
+      { "icon": "zap", "title": "Beneficio específico 1 de ${title}", "description": "Detalle real de qué incluye o resuelve" },
+      { "icon": "shield", "title": "Beneficio específico 2 de ${title}", "description": "Detalle real de formato, calidad o soporte" },
+      { "icon": "check", "title": "Beneficio específico 3 de ${title}", "description": "Detalle real de entrega o garantía" }
+    ],
+    "testimonials": [
+      { "name": "Lucía M.", "city": "Lima", "rating": 5, "text": "Testimonio natural y específico de 1-2 líneas sobre cómo usó ${title} y qué le encantó" },
+      { "name": "Camila R.", "city": "Arequipa", "rating": 5, "text": "Segundo testimonio natural y específico sobre ${title}" },
+      { "name": "Andrea V.", "city": "Trujillo", "rating": 5, "text": "Tercer testimonio natural y específico sobre ${title}" }
+    ],
+    "REGLA_TESTIMONIOS": "Usa nombres propios reales (nunca pongas 'Testimonio de cliente'). Escribe exactamente 3 testimonios cortos y naturales. NUNCA incluyas advertencias como 'Reemplazar por una reseña real' ni menciones IA.",
+    "faqs": [
+      { "question": "Pregunta frecuente clave sobre ${title} (ej. formato/archivos o envío)", "answer": "Respuesta clara y específica" },
+      { "question": "Segunda pregunta frecuente sobre cómo recibe tras pagar con Yape", "answer": "Respuesta clara y específica" }
+    ],
+    "guaranteeText": "Garantía acorde al tipo de producto",
+    "fomoEnabled": true,
+    "valueStack": [
+      { "title": "Elemento principal incluido en ${title}", "value": "${currency} 79", "isFreeBonus": false },
+      { "title": "Bono extra 1 incluido gratis hoy", "value": "${currency} 39", "isFreeBonus": true }
+    ]
+  }
+}`;
+
+  try {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 22000);
+
+    const aiRes = await fetch('https://text.pollinations.ai/openai', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      signal: controller.signal,
+      body: JSON.stringify({
+        model: 'openai',
+        messages: [
+          {
+            role: 'system',
+            content:
+              'Eres un copywriter experto en Meta Ads y TikTok Ads. Nunca uses plantillas genéricas de productos físicos si el producto es digital. Responde únicamente con JSON válido.',
+          },
+          { role: 'user', content: prompt },
+        ],
+        temperature: 0.75,
+        response_format: { type: 'json_object' },
+      }),
+    });
+    clearTimeout(timeout);
+
+    if (aiRes.ok) {
+      const json = await aiRes.json();
+      const rawContent = json?.choices?.[0]?.message?.content || '';
+      const cleaned = rawContent.replace(/```json\s*|```/g, '').trim();
+      const parsed = JSON.parse(cleaned);
+      if (parsed && parsed.hero && parsed.pricing) {
+        parsed.slug = sanitizeSlug(parsed.slug || title) || 'producto-oferta';
+        if (parsed.content?.REGLA_TESTIMONIOS) delete parsed.content.REGLA_TESTIMONIOS;
+        if (Array.isArray(parsed.content?.testimonials)) {
+          const defaultNames = ['Lucía M.', 'Camila R.', 'Andrea V.'];
+          parsed.content.testimonials = parsed.content.testimonials.slice(0, 3).map((t, idx) => ({
+            ...t,
+            name:
+              !t.name || /testimonio|cliente|ejemplo/i.test(t.name)
+                ? defaultNames[idx % defaultNames.length]
+                : t.name,
+            text: String(t.text || '')
+              .replace(/Reemplazar por una reseña[^.]*\.?/gi, '')
+              .replace(/\(?(generado con ia|reseña de ejemplo)\)?/gi, '')
+              .trim(),
+          }));
+        }
+        if (hasTargetPrice) {
+          parsed.pricing.offerPrice = parsedTargetPrice;
+          if (!parsed.pricing.originalPrice || parsed.pricing.originalPrice <= parsedTargetPrice) {
+            parsed.pricing.originalPrice = Math.round(parsedTargetPrice * 3);
+          }
+          const pct = Math.round(((parsed.pricing.originalPrice - parsedTargetPrice) / parsed.pricing.originalPrice) * 100);
+          const saved = (parsed.pricing.originalPrice - parsedTargetPrice).toFixed(2).replace(/\.00$/, '');
+          parsed.pricing.discountBadge = `🔥 -${pct}% HOY • AHORRAS ${currency} ${saved}`;
+        }
+        return res.json({ source: 'pollinations-ai', data: parsed });
+      }
+    }
+  } catch (err) {
+    console.warn('Pollinations AI fallback triggered:', err.message);
+  }
+
+  // Smart context-aware fallback (Digital vs Physical + Brand Color Detection)
+  const lower = title.toLowerCase();
+  const isDigital =
+    /(skill|claude|chatgpt|gpt|ia|ai|prompt|pack|mega pack|amigurumi|pdf|ebook|curso|plantilla|template|notion|excel|canva|software|archivo|manual|guia|guía|patrón|patron|digital|preset|plugin)/i.test(
+      lower
+    );
+
+  let primaryColor = '#742384';
+  let ctaColor = '#16a34a';
+  if (/claude|anthropic/i.test(lower)) {
+    primaryColor = '#D97757';
+    ctaColor = '#1E1B18';
+  } else if (/amigurumi|tejido|crochet|manualidad|belleza|skin|serum|maquillaje/i.test(lower)) {
+    primaryColor = '#DB2777';
+    ctaColor = '#0D9488';
+  } else if (/fitness|gym|faja|proteina|deporte/i.test(lower)) {
+    primaryColor = '#EA580C';
+    ctaColor = '#16A34A';
+  } else if (/proyector|tech|ia|ai|software|smart|audifono|gaming/i.test(lower)) {
+    primaryColor = '#1D4ED8';
+    ctaColor = '#16A34A';
+  }
+
+  const baseOfferPrice = hasTargetPrice ? parsedTargetPrice : isDigital ? 29 : 89;
+  const baseOrigPrice = hasTargetPrice ? Math.round(parsedTargetPrice * 4) : isDigital ? 99 : 179;
+  const proOfferPrice = hasTargetPrice ? Number((parsedTargetPrice * 1.8).toFixed(2)) : isDigital ? 49 : 149;
+  const proOrigPrice = Math.round(proOfferPrice * 3.5);
+  const pct = Math.round(((baseOrigPrice - baseOfferPrice) / baseOrigPrice) * 100);
+  const saved = (baseOrigPrice - baseOfferPrice).toFixed(2).replace(/\.00$/, '');
+
+  const slug = sanitizeSlug(title) || 'oferta-especial';
+  const fallback = isDigital
+    ? {
+        productType: 'digital',
+        name: `${title} — Embudo Pro`,
+        slug,
+        theme: { primaryColor, ctaColor, accentColor: '#f59e0b' },
+        header: {
+          topBarText: `⚡ ACCESO DIGITAL INMEDIATO • DESCARGA AL INSTANTE POR YAPE`,
+        },
+        hero: {
+          badgeText: `OFERTA ÚNICA -${pct}% HOY`,
+          headline:
+            angle === 'dolor'
+              ? `Deja de Perder Horas Buscando: Obtén ${title} Listo para Usar Hoy`
+              : `¡Acceso Inmediato! Llévate ${title} Paso a Paso con Bonos Exclusivos`,
+          subheadline: `Todo organizado y listo para descargar en tu celular o PC desde el primer minuto. Paga rápido con Yape y recíbelo al instante por WhatsApp.`,
+          rating: 4.9,
+          reviewsCount: 318,
+        },
+        urgency: {
+          timerLabel: '¡Precio promocional de lanzamiento termina en:',
+          stockRemaining: 9,
+          stockText: '¡Solo {stock} cupos con acceso a precio de oferta hoy!',
+        },
+        pricing: {
+          originalPrice: baseOrigPrice,
+          offerPrice: baseOfferPrice,
+          discountBadge: `🔥 -${pct}% HOY • AHORRAS ${currency} ${saved}`,
+          offers: [
+            {
+              id: 'off_1',
+              title: `${title} — Pack Esencial`,
+              subtitle: 'Archivos principales + guía de inicio rápido',
+              price: baseOfferPrice,
+              originalPrice: baseOrigPrice,
+              badge: '',
+            },
+            {
+              id: 'off_2',
+              title: `${title} — Mega Pack Pro + Bonos`,
+              subtitle: 'Todo el contenido + recursos extra + actualizaciones de por vida',
+              price: proOfferPrice,
+              originalPrice: proOrigPrice,
+              badge: 'MÁS VENDIDO 🔥',
+            },
+          ],
+        },
+        cta: {
+          buyButtonText: 'OBTENER ACCESO INMEDIATO CON YAPE',
+          buyButtonSubtext: 'Entrega digital al instante por WhatsApp tras verificar tu Yape',
+          whatsappDirectText: `¿Dudas sobre ${title}? Escríbenos`,
+          whatsappDirectMessage: `Hola, quiero saber qué archivos incluye ${title}.`,
+        },
+        payment: {
+          yapeInstructions: 'Escanea el QR o yapea al número indicado por el monto exacto para recibir tu acceso digital.',
+          proofButtonText: 'Enviar captura y recibir acceso por WhatsApp',
+          proofMessageTemplate:
+            'Hola! Acabo de yapear {monto} por "{producto}" ({oferta}). Adjunto mi captura para recibir el enlace de descarga.',
+        },
+        content: {
+          benefits: [
+            { icon: 'zap', title: 'Descarga Inmediata 24/7', description: `Recibe todos los archivos e instrucciones de ${title} minutos después de enviar tu captura.` },
+            { icon: 'shield', title: 'Paso a Paso Claro y Ordenado', description: 'Material organizado y listo para aplicar desde el primer minuto en celular o PC.' },
+            { icon: 'check', title: 'Acceso de Por Vida', description: 'Pago único sin mensualidades. Guarda los archivos y úsalos cuando quieras.' },
+          ],
+          testimonials: [
+            { name: 'Carla M.', city: 'Lima', rating: 5, text: `Súper práctico ${title}. Apenas envié mi captura de Yape me pasaron el acceso y todo está muy bien explicado.` },
+            { name: 'Diego R.', city: 'Arequipa', rating: 5, text: `El Mega Pack Pro vale totalmente la pena, los archivos e instrucciones me ahorraron muchísimo tiempo.` },
+            { name: 'Sofía P.', city: 'Trujillo', rating: 5, text: `Excelente atención por WhatsApp, lo descargué en mi celular al instante y quedé encantada.` },
+          ],
+          faqs: [
+            { question: `¿Cómo recibo ${title} después de yapear?`, answer: 'Al presionar "Enviar captura y recibir acceso por WhatsApp", verificamos tu Yape en minutos y te enviamos el enlace directo de descarga.' },
+            { question: '¿Tengo que pagar envío o esperar días?', answer: 'No. Es un producto 100% digital: lo recibes al instante en tu WhatsApp o correo.' },
+          ],
+          guaranteeText: 'Acceso garantizado • Soporte directo por WhatsApp ante cualquier duda',
+        },
+      }
+    : {
+        productType: 'fisico',
+        name: `${title} — Embudo Pro`,
+        slug,
+        theme: { primaryColor, ctaColor, accentColor: '#f59e0b' },
+        header: {
+          topBarText: `🔥 ENVÍO GRATIS SOLO POR HOY EN ${title.toUpperCase()} • PAGO YAPE`,
+        },
+        hero: {
+          badgeText: 'OFERTA RELÁMPAGO -50% DCTO',
+          headline: `${title} — Calidad Premium al Mejor Precio`,
+          subheadline: `Descubre por qué cientos de personas ya eligieron ${title}. Pide hoy con descuento exclusivo y recíbelo rápido en tu domicilio.`,
+          rating: 4.9,
+          reviewsCount: 284,
+        },
+        urgency: {
+          timerLabel: '⚡ ¡Esta oferta limitada termina en:',
+          stockRemaining: 6,
+          stockText: '¡Últimas {stock} unidades disponibles hoy!',
+        },
+        pricing: {
+          originalPrice: baseOrigPrice,
+          offerPrice: baseOfferPrice,
+          discountBadge: `🔥 -${pct}% HOY • AHORRAS ${currency} ${saved}`,
+          offers: [
+            {
+              id: 'off_1',
+              title: `1x ${title}`,
+              subtitle: 'Pack Individual • Entrega rápida',
+              price: baseOfferPrice,
+              originalPrice: baseOrigPrice,
+              badge: '',
+            },
+            {
+              id: 'off_2',
+              title: `2x ${title} (Pack Dúo)`,
+              subtitle: '¡El más elegido! Envío Express GRATIS',
+              price: proOfferPrice,
+              originalPrice: proOrigPrice,
+              badge: 'MÁS VENDIDO 🔥',
+            },
+          ],
+        },
+        cta: {
+          buyButtonText: '¡COMPRAR AHORA CON YAPE!',
+          buyButtonSubtext: 'Verificación inmediata • Envío asegurado',
+          whatsappDirectText: `¿Dudas sobre ${title}? Escríbenos`,
+          whatsappDirectMessage: `Hola, estoy viendo la oferta de ${title} y tengo una consulta.`,
+        },
+        payment: {
+          yapeInstructions: 'Escanea el código QR desde tu app Yape o yapea al número indicado por el monto exacto.',
+          proofButtonText: 'Enviar captura de pago por WhatsApp',
+          proofMessageTemplate:
+            'Hola! Acabo de realizar mi pago por Yape de {monto} por "{producto}" ({oferta}). Adjunto mi captura de pago para verificación y envío.',
+        },
+        content: {
+          benefits: [
+            { icon: 'zap', title: 'Resultados Inmediatos', description: `Diseñado para darte el máximo rendimiento desde el primer día con ${title}.` },
+            { icon: 'shield', title: 'Calidad Garantizada', description: 'Materiales seleccionados y revisados antes de cada envío.' },
+            { icon: 'truck', title: 'Envío Rápido a Todo el País', description: 'Despacho prioritario apenas envíes tu captura de Yape por WhatsApp.' },
+          ],
+          testimonials: [
+            { name: 'Valeria S.', city: 'Lima', rating: 5, text: `Pedí mi ${title} por Yape y al día siguiente ya lo tenía en casa. ¡100% recomendado!` },
+            { name: 'Mateo G.', city: 'Trujillo', rating: 5, text: `Aproveché el Pack Dúo y la calidad superó mis expectativas.` },
+            { name: 'Fernanda L.', city: 'Arequipa', rating: 5, text: `Llegó súper rápido y bien empaquetado. Volvería a comprar sin dudarlo.` },
+          ],
+          faqs: [
+            { question: '¿Cómo confirmo mi compra luego de yapear?', answer: 'Presiona el botón "Enviar captura de pago por WhatsApp" debajo del QR y coordinamos tu entrega al instante.' },
+            { question: '¿Cuánto demora en llegar?', answer: 'Lima Metropolitana en 24h hábiles y provincias entre 24 y 72 horas.' },
+          ],
+          guaranteeText: 'Garantía de 30 días • Compra 100% segura y verificada',
+        },
+      };
+
+  res.json({ source: 'smart-fallback', data: fallback });
+});
+
+// Serve built frontend in production (with dynamic Open Graph tags for /f/:slug)
+const distDir = path.join(__dirname, 'dist');
+if (fs.existsSync(distDir)) {
+  app.use(express.static(distDir, { dotfiles: 'allow' }));
+  app.use((req, res, next) => {
+    if (req.method !== 'GET' || req.path.startsWith('/api')) {
+      return next();
+    }
+    const indexPath = path.join(distDir, 'index.html');
+    const match = req.path.match(/^\/f\/([^/]+)\/?$/);
+    if (match) {
+      try {
+        const slug = decodeURIComponent(match[1]);
+        const funnels = readFunnels();
+        const funnel = funnels.find((f) => f.slug === slug);
+        if (funnel) {
+          let html = fs.readFileSync(indexPath, 'utf-8');
+          const esc = (s) =>
+            String(s || '')
+              .replace(/&/g, '&amp;')
+              .replace(/"/g, '&quot;')
+              .replace(/</g, '&lt;')
+              .replace(/>/g, '&gt;');
+          const ogTitle = esc(funnel.hero?.headline || funnel.name || 'Oferta Especial');
+          const ogDesc = esc(funnel.hero?.subheadline || 'Aprovecha esta oferta limitada con pago rápido por Yape.');
+          const ogImage = esc(funnel.hero?.imageUrl || '');
+          const ogTags = `
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="${ogTitle}" />
+    <meta property="og:description" content="${ogDesc}" />
+    ${ogImage ? `<meta property="og:image" content="${ogImage}" />` : ''}
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="${ogTitle}" />
+    <meta name="twitter:description" content="${ogDesc}" />
+    ${ogImage ? `<meta name="twitter:image" content="${ogImage}" />` : ''}`;
+          html = html
+            .replace(/<title>.*?<\/title>/, `<title>${ogTitle}</title>`)
+            .replace('</head>', `${ogTags}\n  </head>`);
+          return res.send(html);
+        }
+      } catch {
+        // Fallback to static index.html
+      }
+    }
+    res.sendFile(indexPath, { dotfiles: 'allow' });
+  });
+}
+
+app.listen(PORT, () => {
+  ensureDataFile();
+  console.log(`FunnelPro server running at http://localhost:${PORT}`);
+});

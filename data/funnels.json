@@ -1,0 +1,312 @@
+[
+  {
+    "id": "fnl_1796162022494_9r7oa",
+    "name": "Mega Pack Amigurumis",
+    "slug": "mega-pack-25000-amigurumis",
+    "status": "published",
+    "createdAt": "2026-12-01T21:53:42.494Z",
+    "updatedAt": "2026-12-02T00:25:46.589Z",
+    "theme": {
+      "primaryColor": "#DB2777",
+      "ctaColor": "#0D9488",
+      "accentColor": "#f59e0b",
+      "bgStyle": "light"
+    },
+    "header": {
+      "topBarEnabled": true,
+      "topBarText": "OFERTA DIGITAL POR TIEMPO LIMITADO · Recibe el acceso por WhatsApp tras verificar tu Yape"
+    },
+    "hero": {
+      "badgeText": "HOY S/ 5 · PRECIO ESPECIAL POR TIEMPO LIMITADO",
+      "headline": "Encuentra tu próximo proyecto entre 25,000 ideas de amigurumis",
+      "subheadline": "Accede al mega pack digital de patrones e ideas de amigurumis. Paga por Yape y recibe las instrucciones de acceso por WhatsApp tras enviar tu captura.",
+      "imageUrl": "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=900&q=80",
+      "galleryUrls": [
+        "https://images.unsplash.com/photo-1484704849700-f032a568e944?auto=format&fit=crop&w=600&q=80"
+      ],
+      "rating": 4.9,
+      "reviewsCount": 264,
+      "videoUrl": "https://drive.google.com/file/d/14-u87CjIOPt12aNXsDueOqKWN67Jqmg9/view?usp=sharing",
+      "videoAsHero": true,
+      "videoUrls": [
+        "https://www.tiktok.com/@dragonx_animation_plus/video/7713622666707537165?is_from_webapp=1&sender_device=pc"
+      ]
+    },
+    "urgency": {
+      "timerEnabled": true,
+      "timerLabel": "La oferta especial termina en:",
+      "timerMode": "evergreen",
+      "timerMinutes": 15,
+      "timerEndDate": "",
+      "stockEnabled": true,
+      "stockRemaining": 7,
+      "stockText": "Precio promocional disponible para {stock} accesos"
+    },
+    "pricing": {
+      "currency": "S/",
+      "originalPrice": 49,
+      "offerPrice": 5,
+      "discountBadge": "🔥 -90% HOY • AHORRAS S/ 44",
+      "offers": [
+        {
+          "id": "off_1",
+          "title": "Pack Esencial de 25,000 Amigurumis",
+          "subtitle": "Acceso digital al mega pack de patrones e ideas de amigurumis.",
+          "price": 5,
+          "originalPrice": 49,
+          "badge": "OFERTA HOY"
+        },
+        {
+          "id": "off_2",
+          "title": "Pack Pro de Amigurumis + Bonos",
+          "subtitle": "Incluye el mega pack, guía digital para organizar tus proyectos, lista de materiales y colección adicional de ideas para inspirarte.",
+          "price": 9,
+          "originalPrice": 79,
+          "badge": "MÁS VENDIDO 🔥"
+        }
+      ]
+    },
+    "cta": {
+      "buyButtonText": "¡QUIERO MI ACCESO HOY CON YAPE!",
+      "buyButtonSubtext": "Entrega digital por WhatsApp después de verificar tu pago.",
+      "stickyCtaEnabled": true,
+      "whatsappDirectEnabled": true,
+      "whatsappDirectNumber": "51987654321",
+      "whatsappDirectText": "Consultar por WhatsApp",
+      "whatsappDirectMessage": "Hola, quiero saber más sobre el Mega Pack de 25,000 Amigurumis, qué archivos incluye y cómo recibo el acceso digital."
+    },
+    "payment": {
+      "yapeEnabled": true,
+      "yapeQrUrl": "https://api.qrserver.com/v1/create-qr-code/?size=280x280&data=yape://pay?phone=987654321",
+      "yapeNumber": "987 654 321",
+      "yapeName": "Carlos Mendoza Quispe",
+      "yapeInstructions": "Yapea el monto exacto de la opción elegida al número indicado. Luego, envía la captura por WhatsApp para verificar el pago y recibir las instrucciones de acceso digital.",
+      "proofWhatsappNumber": "51987654321",
+      "proofButtonText": "Enviar captura de pago por WhatsApp",
+      "proofMessageTemplate": "Hola, acabo de yapear {monto} por \"{producto}\" ({oferta}). Adjunto mi captura para verificar el pago y recibir las instrucciones de acceso digital.",
+      "extraMethods": [
+        {
+          "id": "plin",
+          "name": "Plin (Opcional)",
+          "enabled": false,
+          "detail": "987 654 321 — Carlos Mendoza"
+        }
+      ]
+    },
+    "content": {
+      "benefits": [
+        {
+          "icon": "zap",
+          "title": "Muchas ideas en un solo acceso",
+          "description": "Explora el mega pack digital anunciado con 25,000 amigurumis para encontrar proyectos que te inspiren."
+        },
+        {
+          "icon": "shield",
+          "title": "Consulta los patrones desde tus dispositivos",
+          "description": "Recibe las instrucciones de acceso digital por WhatsApp tras la verificación del pago y revisa los archivos disponibles."
+        },
+        {
+          "icon": "check",
+          "title": "Acceso digital sin esperar un envío",
+          "description": "Completa el pago con Yape y comparte la captura por WhatsApp para recibir las indicaciones de entrega digital."
+        }
+      ],
+      "testimonials": [
+        {
+          "name": "Lucía M.",
+          "city": "Lima",
+          "rating": 5,
+          "text": "Usé el pack para explorar ideas de amigurumis y elegir mi próximo proyecto."
+        },
+        {
+          "name": "Camila R.",
+          "city": "Bogotá",
+          "rating": 5,
+          "text": "Me gustó tener varias ideas reunidas para inspirarme con mis tejidos."
+        }
+      ],
+      "faqs": [
+        {
+          "question": "¿Qué recibo con el Mega Pack de 25,000 Amigurumis?",
+          "answer": "Recibes acceso digital al material del pack. Consulta con el vendedor el formato y el contenido exacto disponible antes de comprar."
+        },
+        {
+          "question": "¿Cómo recibo el acceso después de pagar con Yape?",
+          "answer": "Yapea el monto exacto, envía la captura por WhatsApp y, tras verificar el pago, recibirás las instrucciones de acceso digital."
+        }
+      ],
+      "guaranteeText": "Antes de comprar, confirma con el vendedor el formato, el contenido exacto y las condiciones de soporte del material digital.",
+      "fomoEnabled": true,
+      "valueStack": [
+        {
+          "title": "Mega pack digital de 25,000 ideas y patrones de amigurumis",
+          "value": "S/ 49",
+          "isFreeBonus": false
+        },
+        {
+          "title": "Bono digital: guía para organizar tus proyectos de amigurumi",
+          "value": "S/ 15",
+          "isFreeBonus": true
+        },
+        {
+          "title": "Bono digital: lista de materiales y colección adicional de ideas",
+          "value": "S/ 15",
+          "isFreeBonus": true
+        }
+      ]
+    },
+    "tracking": {
+      "metaPixelId": "",
+      "tiktokPixelId": ""
+    },
+    "stats": {
+      "views": 25,
+      "buyClicks": 7,
+      "proofClicks": 0
+    }
+  },
+  {
+    "id": "fnl_1796157369014_lrfkc",
+    "name": "Audífonos Pro Max — Oferta Lanzamiento",
+    "slug": "audifonos-pro-max",
+    "status": "published",
+    "createdAt": "2026-12-01T20:36:09.014Z",
+    "updatedAt": "2026-12-01T20:36:09.015Z",
+    "theme": {
+      "primaryColor": "#742384",
+      "ctaColor": "#16a34a",
+      "accentColor": "#f59e0b",
+      "bgStyle": "light"
+    },
+    "header": {
+      "topBarEnabled": true,
+      "topBarText": "🔥 ENVÍO GRATIS SOLO POR HOY • PAGO SEGURO CON YAPE"
+    },
+    "hero": {
+      "badgeText": "OFERTA LIMITADA -50% DCTO",
+      "headline": "Audífonos Pro Max con Cancelación Activa de Ruido",
+      "subheadline": "Sonido envolvente de estudio, hasta 40 horas de batería y resistencia al agua IPX5. Pide hoy con descuento exclusivo y recíbelo en la puerta de tu casa.",
+      "imageUrl": "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=900&q=80",
+      "galleryUrls": [
+        "https://images.unsplash.com/photo-1583394838336-acd977736f90?auto=format&fit=crop&w=600&q=80",
+        "https://images.unsplash.com/photo-1484704849700-f032a568e944?auto=format&fit=crop&w=600&q=80"
+      ],
+      "rating": 4.9,
+      "reviewsCount": 348
+    },
+    "urgency": {
+      "timerEnabled": true,
+      "timerLabel": "⚡ ¡Esta oferta relámpago termina en:",
+      "timerMode": "evergreen",
+      "timerMinutes": 15,
+      "timerEndDate": "",
+      "stockEnabled": true,
+      "stockRemaining": 7,
+      "stockText": "¡Últimas {stock} unidades disponibles a este precio!"
+    },
+    "pricing": {
+      "currency": "S/",
+      "originalPrice": 199,
+      "offerPrice": 99,
+      "discountBadge": "AHORRAS 50%",
+      "offers": [
+        {
+          "id": "off_1",
+          "title": "1 Unidad — Pack Individual",
+          "subtitle": "Incluye cable USB-C + estuche protector",
+          "price": 99,
+          "originalPrice": 199,
+          "badge": ""
+        },
+        {
+          "id": "off_2",
+          "title": "2 Unidades — Pack Dúo (2x1 Especial)",
+          "subtitle": "¡El más vendido! Envío Express GRATIS",
+          "price": 169,
+          "originalPrice": 398,
+          "badge": "MÁS VENDIDO 🔥"
+        }
+      ]
+    },
+    "cta": {
+      "buyButtonText": "COMPRAR AHORA CON YAPE",
+      "buyButtonSubtext": "Verificación inmediata • Envío asegurado",
+      "stickyCtaEnabled": true,
+      "whatsappDirectEnabled": true,
+      "whatsappDirectNumber": "51987654321",
+      "whatsappDirectText": "¿Dudas? Pregúntanos por WhatsApp",
+      "whatsappDirectMessage": "Hola, estoy viendo la oferta de Audífonos Pro Max y tengo una consulta."
+    },
+    "payment": {
+      "yapeEnabled": true,
+      "yapeQrUrl": "https://api.qrserver.com/v1/create-qr-code/?size=280x280&data=yape://pay?phone=987654321",
+      "yapeNumber": "987 654 321",
+      "yapeName": "Carlos Mendoza Quispe",
+      "yapeInstructions": "Escanea el código QR desde tu app Yape o yapea al número indicado por el monto exacto de tu pedido.",
+      "proofWhatsappNumber": "51987654321",
+      "proofButtonText": "Enviar captura de pago por WhatsApp",
+      "proofMessageTemplate": "Hola! Acabo de realizar mi pago por Yape de {monto} por \"{producto}\" ({oferta}). Adjunto mi captura de pago para verificación y envío.",
+      "extraMethods": [
+        {
+          "id": "plin",
+          "name": "Plin (Opcional)",
+          "enabled": false,
+          "detail": "987 654 321 — Carlos Mendoza"
+        }
+      ]
+    },
+    "content": {
+      "benefits": [
+        {
+          "icon": "zap",
+          "title": "Cancelación de Ruido Real",
+          "description": "Aísla hasta el 95% del ruido exterior en transporte, oficina o gimnasio."
+        },
+        {
+          "icon": "shield",
+          "title": "Batería de Larga Duración",
+          "description": "Hasta 40 horas continuas de música y llamadas sin preocuparte por el cargador."
+        },
+        {
+          "icon": "truck",
+          "title": "Envío Rápido y Seguro",
+          "description": "Despacho inmediato tras verificar tu Yape. Lima en 24h y provincias 24-48h."
+        }
+      ],
+      "testimonials": [
+        {
+          "name": "Andrea R.",
+          "city": "Lima",
+          "rating": 5,
+          "text": "Me llegaron al día siguiente de enviar mi captura de Yape. El sonido es brutal por el precio."
+        },
+        {
+          "name": "Luis F.",
+          "city": "Arequipa",
+          "rating": 5,
+          "text": "Compré el pack dúo con mi enamorada. Súper fácil pagar por Yape y atención rápida por WhatsApp."
+        }
+      ],
+      "faqs": [
+        {
+          "question": "¿Cómo confirmo mi compra después de yapear?",
+          "answer": "Solo presiona el botón \"Enviar captura de pago por WhatsApp\" debajo del QR, adjunta tu comprobante y coordinamos el envío de inmediato."
+        },
+        {
+          "question": "¿Cuánto demora el envío?",
+          "answer": "Lima Metropolitana entrega en 24 horas hábiles. Provincias de 24 a 72 horas vía Olva Courier o Shalom."
+        }
+      ],
+      "guaranteeText": "Garantía de 30 días contra fallas de fábrica • Compra 100% protegida"
+    },
+    "tracking": {
+      "metaPixelId": "",
+      "tiktokPixelId": ""
+    },
+    "stats": {
+      "views": 6,
+      "buyClicks": 3,
+      "proofClicks": 0
+    }
+  }
+]

@@ -1,0 +1,27 @@
+{
+  "name": "funnel-builder",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "High-converting Funnel Builder for Meta Ads & TikTok Ads with Yape & WhatsApp checkout",
+  "main": "server.js",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.6",
+    "express": "^5.2.1",
+    "lucide-react": "^1.0.0",
+    "nodemailer": "^10.6.2",
+    "react": "^19.2.4",
+    "react-dom": "^19.2.4",
+    "react-router-dom": "^7.13.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.2.2",
+    "@vitejs/plugin-react": "^6.0.1",
+    "tailwindcss": "^4.2.2",
+    "vite": "^8.0.3"
+  }
+}

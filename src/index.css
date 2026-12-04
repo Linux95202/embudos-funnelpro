@@ -1,0 +1,49 @@
+@import "tailwindcss";
+
+@layer base {
+  body {
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  }
+}
+
+@keyframes pulse-soft {
+  0%, 100% {
+    transform: scale(1);
+    box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.2);
+  }
+  50% {
+    transform: scale(1.02);
+    box-shadow: 0 15px 30px -5px rgba(0, 0, 0, 0.3);
+  }
+}
+
+.animate-pulse-soft {
+  animation: pulse-soft 2.2s infinite ease-in-out;
+}
+
+@keyframes shimmer-sweep {
+  0% {
+    transform: translateX(-120%) skewX(-20deg);
+  }
+  60%, 100% {
+    transform: translateX(220%) skewX(-20deg);
+  }
+}
+
+.btn-glow-whatsapp {
+  position: relative;
+  overflow: hidden;
+  box-shadow: 0 0 26px rgba(37, 211, 102, 0.65), 0 10px 20px -5px rgba(16, 185, 129, 0.5);
+}
+
+.btn-glow-whatsapp::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 45%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.45), transparent);
+  animation: shimmer-sweep 2.6s infinite;
+  pointer-events: none;
+}
