@@ -641,18 +641,29 @@ export default function FunnelRenderer({ funnel, isPreview = false, onTrack }) {
         )}
       </div>
 
-      {/* FOMO Social Proof Toast */}
+      {/* FOMO Social Proof Toast (right above sticky buy button, with product image) */}
       {!isPreview && funnel?.content?.fomoEnabled !== false && fomoVisible && !isCheckoutOpen && (
-        <div className="fixed top-3 left-1/2 -translate-x-1/2 z-40 w-max max-w-[92vw] pointer-events-none bg-white/95 backdrop-blur border border-slate-200 shadow-xl rounded-2xl px-3.5 py-2 flex items-center gap-2.5 animate-fadeIn">
-          <div className="w-7 h-7 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0 font-black text-xs">
-            ✓
+        <div className="fixed bottom-[78px] left-1/2 -translate-x-1/2 z-40 w-[calc(100%-24px)] max-w-[360px] pointer-events-none bg-white/95 backdrop-blur-md border border-slate-200 shadow-[0_10px_30px_rgba(0,0,0,0.14)] rounded-2xl p-2.5 flex items-center gap-3 animate-fadeIn">
+          <div className="relative shrink-0">
+            <img
+              src={hero?.imageUrl || '/logos/yape.png'}
+              alt=""
+              className="w-11 h-11 rounded-xl object-cover border border-slate-200 bg-slate-100"
+            />
+            <span className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-emerald-500 text-white text-[10px] font-black flex items-center justify-center ring-2 ring-white">
+              ✓
+            </span>
           </div>
-          <div className="text-[11px] leading-snug whitespace-nowrap">
-            <span className="font-bold text-slate-900">
-              {fomoEntries[fomoIndex].name} ({fomoEntries[fomoIndex].city})
-            </span>{' '}
-            <span className="text-slate-600">compró por Yape</span>{' '}
-            <span className="text-emerald-600 font-semibold">• {fomoEntries[fomoIndex].mins}</span>
+          <div className="min-w-0 flex-1 text-[11px] leading-snug">
+            <p className="font-extrabold text-slate-900 truncate">
+              {fomoEntries[fomoIndex].name} • {fomoEntries[fomoIndex].city}
+            </p>
+            <p className="text-slate-600 truncate">
+              Compró <span className="font-bold text-slate-800">{funnel.name}</span>
+            </p>
+            <p className="text-[10px] font-bold text-emerald-600">
+              Pago verificado • {fomoEntries[fomoIndex].mins}
+            </p>
           </div>
         </div>
       )}
