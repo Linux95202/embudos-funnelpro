@@ -643,7 +643,7 @@ export default function FunnelRenderer({ funnel, isPreview = false, onTrack }) {
 
       {/* FOMO Social Proof Toast (right above sticky buy button, with product image) */}
       {!isPreview && funnel?.content?.fomoEnabled !== false && fomoVisible && !isCheckoutOpen && (
-        <div className="fixed bottom-[78px] left-1/2 -translate-x-1/2 z-40 w-[calc(100%-24px)] max-w-[360px] pointer-events-none bg-white/95 backdrop-blur-md border border-slate-200 shadow-[0_10px_30px_rgba(0,0,0,0.14)] rounded-2xl p-2.5 flex items-center gap-3 animate-fadeIn">
+        <div className="fixed bottom-[94px] left-1/2 -translate-x-1/2 z-40 w-[calc(100%-24px)] max-w-[360px] pointer-events-none bg-white/95 backdrop-blur-md border border-slate-200 shadow-[0_10px_30px_rgba(0,0,0,0.14)] rounded-2xl p-2.5 flex items-center gap-3 animate-fadeIn">
           <div className="relative shrink-0">
             <img
               src={hero?.imageUrl || '/logos/yape.png'}
