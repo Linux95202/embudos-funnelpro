@@ -58,7 +58,9 @@ function requireAdmin(req, res, next) {
   return res.status(401).json({ error: 'No autorizado. Inicia sesión primero.' });
 }
 
-const DATA_DIR = path.join(__dirname, 'data');
+const IS_VERCEL = Boolean(process.env.VERCEL);
+const SEED_FUNNELS_FILE = path.join(__dirname, 'data', 'funnels.json');
+const DATA_DIR = IS_VERCEL ? path.join('/tmp', 'funnelpro-data') : path.join(__dirname, 'data');
 const FUNNELS_FILE = path.join(DATA_DIR, 'funnels.json');
 const ORDERS_FILE = path.join(DATA_DIR, 'orders.json');
 const SMTP_FILE = path.join(DATA_DIR, 'smtp.json');
@@ -72,7 +74,14 @@ function ensureDataFile() {
     fs.mkdirSync(DATA_DIR, { recursive: true });
   }
   if (!fs.existsSync(FUNNELS_FILE)) {
-    const seed = [createDefaultFunnel()];
+    let seed = [createDefaultFunnel()];
+    if (IS_VERCEL && fs.existsSync(SEED_FUNNELS_FILE)) {
+      try {
+        seed = JSON.parse(fs.readFileSync(SEED_FUNNELS_FILE, 'utf-8'));
+      } catch {
+        // Use default seed
+      }
+    }
     fs.writeFileSync(FUNNELS_FILE, JSON.stringify(seed, null, 2), 'utf-8');
   }
   if (!fs.existsSync(ORDERS_FILE)) {
@@ -968,7 +977,11 @@ if (fs.existsSync(distDir)) {
   });
 }
 
-app.listen(PORT, () => {
-  ensureDataFile();
-  console.log(`FunnelPro server running at http://localhost:${PORT}`);
-});
+if (!IS_VERCEL) {
+  app.listen(PORT, () => {
+    ensureDataFile();
+    console.log(`FunnelPro server running at http://localhost:${PORT}`);
+  });
+}
+
+export default app;
