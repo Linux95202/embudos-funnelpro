@@ -98,8 +98,10 @@ export default function FunnelRenderer({ funnel, isPreview = false, onTrack }) {
   const safeIndex = activeMediaIndex < mediaItems.length ? activeMediaIndex : 0;
   const activeMedia = mediaItems[safeIndex] || null;
 
+  const paymentMode = funnel?.payment?.mode || 'yape';
+  const activeHotmartUrl = (selectedOffer?.hotmartUrl || funnel?.payment?.hotmartUrl || '').trim();
+
   const handleOpenBuy = () => {
-    setIsCheckoutOpen(true);
     if (!isPreview && onTrack) {
       onTrack('buy_click');
     }
@@ -107,6 +109,11 @@ export default function FunnelRenderer({ funnel, isPreview = false, onTrack }) {
       if (window.fbq) window.fbq('track', 'InitiateCheckout', { value: displayPrice, currency: 'PEN' });
       if (window.ttq) window.ttq.track('InitiateCheckout', { value: displayPrice, currency: 'PEN' });
     }
+    if (paymentMode === 'hotmart' && activeHotmartUrl) {
+      window.open(activeHotmartUrl, '_blank', 'noopener,noreferrer');
+      return;
+    }
+    setIsCheckoutOpen(true);
   };
 
   const handleProofClick = () => {
@@ -135,8 +142,8 @@ export default function FunnelRenderer({ funnel, isPreview = false, onTrack }) {
   );
 
   return (
-    <div className="min-h-screen bg-slate-100 flex justify-center">
-      <div className="w-full max-w-lg bg-white min-h-screen shadow-2xl flex flex-col relative pb-24">
+    <div className={`${isPreview ? 'min-h-full' : 'min-h-screen'} bg-slate-100 flex justify-center`}>
+      <div className={`w-full max-w-lg bg-white ${isPreview ? 'min-h-full' : 'min-h-screen'} shadow-2xl flex flex-col relative pb-24`}>
         {/* Top Urgency Bar */}
         {header?.topBarEnabled && (
           <div
@@ -181,13 +188,13 @@ export default function FunnelRenderer({ funnel, isPreview = false, onTrack }) {
 
           {/* Product Image / Video Gallery */}
           <div className="space-y-2.5">
-            <div className="relative rounded-2xl overflow-hidden bg-slate-900 border border-slate-200 aspect-square sm:aspect-[4/3] shadow-sm">
-              {activeMedia?.kind === 'video' && activeMedia.parsed ? (
+            <div className="relative isolate rounded-2xl overflow-hidden bg-slate-900 border border-slate-200 aspect-square sm:aspect-[4/3] shadow-sm">
+              {activeMedia?.kind === 'video' && activeMedia.parsed && !isCheckoutOpen ? (
                 activeMedia.parsed.type === 'iframe' ? (
                   <iframe
                     src={activeMedia.parsed.src}
                     title="Video del producto"
-                    className="w-full h-full border-0"
+                    className="w-full h-full border-0 relative z-0"
                     allow="autoplay; encrypted-media; picture-in-picture"
                     allowFullScreen
                   />
@@ -197,12 +204,18 @@ export default function FunnelRenderer({ funnel, isPreview = false, onTrack }) {
                     src={activeMedia.parsed.src}
                     controls
                     playsInline
-                    className="w-full h-full object-contain bg-black"
+                    className="w-full h-full object-contain bg-black relative z-0"
                   />
                 )
               ) : activeMedia?.kind === 'image' ? (
                 <img
                   src={activeMedia.url}
+                  alt={hero?.headline}
+                  className="w-full h-full object-cover bg-slate-100"
+                />
+              ) : allImages[0] ? (
+                <img
+                  src={allImages[0]}
                   alt={hero?.headline}
                   className="w-full h-full object-cover bg-slate-100"
                 />
@@ -212,7 +225,7 @@ export default function FunnelRenderer({ funnel, isPreview = false, onTrack }) {
                 </div>
               )}
               {(discountPct > 0 || pricing?.discountBadge) && (
-                <div className="absolute top-3 right-3 pointer-events-none select-none z-10">
+                <div className="absolute top-3 right-3 pointer-events-none select-none z-20">
                   <div className="bg-gradient-to-br from-rose-600 via-red-600 to-amber-500 text-white px-3.5 py-2 rounded-2xl shadow-[0_10px_25px_rgba(225,29,72,0.55)] border-2 border-white/90 text-center transform rotate-2 animate-pulse-soft">
                     {discountPct > 0 ? (
                       <>
@@ -405,8 +418,21 @@ export default function FunnelRenderer({ funnel, isPreview = false, onTrack }) {
               className="w-full py-4 px-5 rounded-2xl text-white font-black text-lg shadow-xl animate-pulse-soft flex items-center justify-center gap-2.5 cursor-pointer transition active:scale-[0.98]"
               style={{ backgroundColor: ctaColor }}
             >
-              <img src="/logos/yape.png" alt="Yape" className="w-7 h-7 rounded-lg object-cover bg-white shadow-sm" />
-              <span>{cta?.buyButtonText || 'COMPRAR AHORA'}</span>
+              {paymentMode === 'hotmart' ? (
+                <img src="/logos/hotmart.png" alt="Hotmart" className="w-7 h-7 rounded-lg object-cover bg-white shadow-sm" />
+              ) : paymentMode === 'both' ? (
+                <div className="flex items-center -space-x-1.5">
+                  <img src="/logos/yape.png" alt="Yape" className="w-7 h-7 rounded-lg object-cover bg-white shadow-sm ring-1 ring-white" />
+                  <img src="/logos/hotmart.png" alt="Hotmart" className="w-7 h-7 rounded-lg object-cover bg-white shadow-sm ring-1 ring-white" />
+                </div>
+              ) : (
+                <img src="/logos/yape.png" alt="Yape" className="w-7 h-7 rounded-lg object-cover bg-white shadow-sm" />
+              )}
+              <span>
+                {paymentMode === 'hotmart'
+                  ? funnel?.payment?.hotmartButtonText || cta?.buyButtonText || 'COMPRAR AHORA'
+                  : cta?.buyButtonText || 'COMPRAR AHORA'}
+              </span>
             </button>
             {cta?.buyButtonSubtext && (
               <p className="text-xs text-center text-slate-500 flex items-center justify-center gap-1.5 font-medium">
@@ -600,26 +626,33 @@ export default function FunnelRenderer({ funnel, isPreview = false, onTrack }) {
               className="flex-1 py-3 px-4 rounded-xl text-white font-black text-sm shadow-lg flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] transition"
               style={{ backgroundColor: ctaColor }}
             >
-              <img src="/logos/yape.png" alt="Yape" className="w-5 h-5 rounded object-cover bg-white" />
-              <span>{cta?.buyButtonText || 'COMPRAR AHORA'}</span>
+              <img
+                src={paymentMode === 'hotmart' ? '/logos/hotmart.png' : '/logos/yape.png'}
+                alt={paymentMode === 'hotmart' ? 'Hotmart' : 'Yape'}
+                className="w-5 h-5 rounded object-cover bg-white"
+              />
+              <span>
+                {paymentMode === 'hotmart'
+                  ? funnel?.payment?.hotmartButtonText || cta?.buyButtonText || 'COMPRAR AHORA'
+                  : cta?.buyButtonText || 'COMPRAR AHORA'}
+              </span>
             </button>
           </div>
         )}
       </div>
 
       {/* FOMO Social Proof Toast */}
-      {!isPreview && funnel?.content?.fomoEnabled !== false && fomoVisible && (
-        <div className="fixed bottom-20 left-4 z-40 max-w-[270px] bg-white/95 backdrop-blur border border-slate-200 shadow-xl rounded-2xl px-3.5 py-2.5 flex items-center gap-2.5 animate-fadeIn">
-          <div className="w-8 h-8 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0 font-black text-xs">
+      {!isPreview && funnel?.content?.fomoEnabled !== false && fomoVisible && !isCheckoutOpen && (
+        <div className="fixed top-3 left-1/2 -translate-x-1/2 z-40 w-max max-w-[92vw] pointer-events-none bg-white/95 backdrop-blur border border-slate-200 shadow-xl rounded-2xl px-3.5 py-2 flex items-center gap-2.5 animate-fadeIn">
+          <div className="w-7 h-7 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0 font-black text-xs">
             ✓
           </div>
-          <div className="text-[11px] leading-snug">
-            <p className="font-bold text-slate-900">
+          <div className="text-[11px] leading-snug whitespace-nowrap">
+            <span className="font-bold text-slate-900">
               {fomoEntries[fomoIndex].name} ({fomoEntries[fomoIndex].city})
-            </p>
-            <p className="text-slate-500">
-              Adquirió su oferta por Yape • <span className="text-emerald-600 font-semibold">{fomoEntries[fomoIndex].mins}</span>
-            </p>
+            </span>{' '}
+            <span className="text-slate-600">compró por Yape</span>{' '}
+            <span className="text-emerald-600 font-semibold">• {fomoEntries[fomoIndex].mins}</span>
           </div>
         </div>
       )}

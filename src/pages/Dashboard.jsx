@@ -135,6 +135,28 @@ export default function Dashboard() {
     link.click();
   };
 
+  // Real-time Google/Gmail Anti-Spam Analyzer
+  const spamWarnings = (() => {
+    const warnings = [];
+    const subj = rmSubject || '';
+    const msg = rmMessage || '';
+    const upperLetters = (subj.match(/[A-ZÁÉÍÓÚÑ]/g) || []).length;
+    const allLetters = (subj.match(/[A-Za-zÁÉÍÓÚÑáéíóúñ]/g) || []).length;
+    if (allLetters > 8 && upperLetters / allLetters > 0.45) {
+      warnings.push('Evita exceso de MAYÚSCULAS en el asunto (activa filtros de spam).');
+    }
+    if (/!{2,}/.test(subj) || /!{3,}/.test(msg)) {
+      warnings.push('Evita múltiples signos "!!" o "!!!" seguidos.');
+    }
+    if (/(gratis|100%\s*garantizado|dinero\s*f[aá]cil|hazte\s*rico)/i.test(`${subj} ${msg}`)) {
+      warnings.push('Palabras como "GRATIS" o "100% garantizado" pueden enviar el correo a Promociones/Spam.');
+    }
+    if (selectedEmails.length > 50 && /gmail\.com$/i.test(smtpConfig.user || '')) {
+      warnings.push('Gmail gratuito limita envíos masivos (~50-80/día). Para listas grandes usa Brevo o Resend SMTP.');
+    }
+    return warnings;
+  })();
+
   const handleOrderStatus = async (orderId, status) => {
     const res = await fetch(`/api/orders/${orderId}`, {
       method: 'PATCH',
@@ -404,7 +426,10 @@ export default function Dashboard() {
                   className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-3 text-xs"
                 >
                   <p className="font-bold text-slate-800">
-                    Configuración SMTP (Ej. Gmail + Contraseña de aplicación)
+                    Configuración SMTP (Gmail + Contraseña de aplicación, o Brevo / Resend para envíos masivos)
+                  </p>
+                  <p className="text-[11px] text-slate-500">
+                    Para cumplir con las normas de Google y evitar Spam, el sistema añade automáticamente botón de baja (1 clic) y pausa de 1.2s entre envíos.
                   </p>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     <input
@@ -489,6 +514,34 @@ export default function Dashboard() {
                     placeholder="Escribe tu oferta de remarketing..."
                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs focus:outline-none focus:ring-2 focus:ring-purple-600"
                   />
+                </div>
+
+                {/* Google / Gmail Anti-Spam Compliance Guard */}
+                <div
+                  className={`rounded-xl p-3 border text-xs space-y-1.5 ${
+                    spamWarnings.length === 0
+                      ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                      : 'bg-amber-50 border-amber-200 text-amber-900'
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 font-bold">
+                    <span className="flex items-center gap-1.5">
+                      <img src="/logos/gmail.svg" alt="" className="w-4 h-4" />
+                      {spamWarnings.length === 0
+                        ? 'Cumplimiento Gmail / Anti-Spam: Óptimo ✅'
+                        : 'Revisar entregabilidad antes de enviar ⚠️'}
+                    </span>
+                    <span className="text-[10px] font-semibold bg-white/80 px-2 py-0.5 rounded-full border border-black/10">
+                      Link de baja 1-clic + Pausa 1.2s activos
+                    </span>
+                  </div>
+                  {spamWarnings.length > 0 && (
+                    <ul className="list-disc pl-4 text-[11px] space-y-0.5">
+                      {spamWarnings.map((w, i) => (
+                        <li key={i}>{w}</li>
+                      ))}
+                    </ul>
+                  )}
                 </div>
 
                 {rmStatus && (

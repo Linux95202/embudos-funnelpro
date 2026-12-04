@@ -78,7 +78,10 @@ export function createDefaultFunnel(overrides = {}) {
       whatsappDirectMessage: 'Hola, estoy viendo la oferta de Audífonos Pro Max y tengo una consulta.',
     },
     payment: {
+      mode: 'yape', // 'yape' | 'hotmart' | 'both'
       yapeEnabled: true,
+      hotmartUrl: '',
+      hotmartButtonText: 'Pagar con Tarjeta / Hotmart (Entrega Automática)',
       yapeQrUrl:
         'https://api.qrserver.com/v1/create-qr-code/?size=280x280&data=yape://pay?phone=987654321',
       yapeNumber: '987 654 321',

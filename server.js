@@ -62,6 +62,7 @@ const DATA_DIR = path.join(__dirname, 'data');
 const FUNNELS_FILE = path.join(DATA_DIR, 'funnels.json');
 const ORDERS_FILE = path.join(DATA_DIR, 'orders.json');
 const SMTP_FILE = path.join(DATA_DIR, 'smtp.json');
+const UNSUB_FILE = path.join(DATA_DIR, 'unsubscribed.json');
 
 app.use(cors());
 app.use(express.json({ limit: '10mb' }));
@@ -77,6 +78,19 @@ function ensureDataFile() {
   if (!fs.existsSync(ORDERS_FILE)) {
     fs.writeFileSync(ORDERS_FILE, JSON.stringify([], null, 2), 'utf-8');
   }
+  if (!fs.existsSync(UNSUB_FILE)) {
+    fs.writeFileSync(UNSUB_FILE, JSON.stringify([], null, 2), 'utf-8');
+  }
+}
+
+function readUnsubscribed() {
+  ensureDataFile();
+  return JSON.parse(fs.readFileSync(UNSUB_FILE, 'utf-8'));
+}
+
+function writeUnsubscribed(list) {
+  ensureDataFile();
+  fs.writeFileSync(UNSUB_FILE, JSON.stringify(list, null, 2), 'utf-8');
 }
 
 function readOrders() {
@@ -290,6 +304,7 @@ app.post('/api/orders', (req, res) => {
       funnelName: body.funnelName || '',
       slug: body.slug || '',
       customerEmail: String(body.customerEmail || body.customerContact || '').trim().toLowerCase(),
+      emailConsent: body.emailConsent !== false,
       customerName: String(body.customerName || body.customerEmail || 'Cliente').trim(),
       customerContact: String(body.customerEmail || body.customerContact || '').trim(),
       offerTitle: String(body.offerTitle || '').trim(),
@@ -329,12 +344,14 @@ app.delete('/api/orders/:id', requireAdmin, (req, res) => {
   }
 });
 
-// Remarketing: list unique captured customer emails (admin)
+// Remarketing: list unique captured customer emails (admin, respecting consent & unsubscribe)
 app.get('/api/remarketing/emails', requireAdmin, (req, res) => {
   try {
     const orders = readOrders();
+    const unsubSet = new Set(readUnsubscribed().map((e) => String(e).toLowerCase()));
     const map = new Map();
     for (const ord of orders) {
+      if (ord.emailConsent === false) continue;
       const raw = (ord.customerEmail || ord.customerContact || '').trim().toLowerCase();
       if (!raw || !raw.includes('@')) continue;
       if (!map.has(raw)) {
@@ -343,6 +360,7 @@ app.get('/api/remarketing/emails', requireAdmin, (req, res) => {
           lastProduct: ord.funnelName || 'Producto',
           lastOffer: ord.offerTitle || '',
           lastDate: ord.createdAt,
+          unsubscribed: unsubSet.has(raw),
           count: 1,
         });
       } else {
@@ -350,9 +368,29 @@ app.get('/api/remarketing/emails', requireAdmin, (req, res) => {
         item.count += 1;
       }
     }
-    res.json(Array.from(map.values()));
+    res.json(Array.from(map.values()).filter((item) => !item.unsubscribed));
   } catch (err) {
     res.status(500).json({ error: 'Error al obtener correos', details: err.message });
+  }
+});
+
+// Public One-Click Unsubscribe endpoint (Required by Google/Gmail Bulk Sender Guidelines)
+app.all('/api/remarketing/unsubscribe', (req, res) => {
+  try {
+    const email = String(req.query.email || req.body?.email || '').trim().toLowerCase();
+    if (email && email.includes('@')) {
+      const list = readUnsubscribed();
+      if (!list.includes(email)) {
+        list.push(email);
+        writeUnsubscribed(list);
+      }
+    }
+    if (req.method === 'POST') {
+      return res.status(200).json({ ok: true, unsubscribed: email });
+    }
+    res.send(`<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Suscripción cancelada</title></head><body style="font-family:Arial,sans-serif;background:#f8fafc;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:16px;"><div style="background:#fff;padding:32px;border-radius:16px;max-width:420px;text-align:center;box-shadow:0 10px 25px rgba(0,0,0,0.08);"><h2 style="color:#0f172a;margin:0 0 8px;">✅ Suscripción cancelada</h2><p style="color:#475569;font-size:14px;line-height:1.5;">El correo <strong>${email.replace(/</g, '&lt;')}</strong> ha sido removido de nuestra lista. No volverás a recibir correos promocionales.</p></div></body></html>`);
+  } catch (err) {
+    res.status(500).send('Error al procesar la baja.');
   }
 });
 
@@ -397,13 +435,16 @@ app.post('/api/remarketing/smtp', requireAdmin, (req, res) => {
   }
 });
 
-// Remarketing: send campaign emails via configured SMTP (admin)
+// Remarketing: send campaign emails via configured SMTP (admin, Google/Gmail anti-spam compliant)
 app.post('/api/remarketing/send', requireAdmin, async (req, res) => {
   try {
     const { emails = [], subject = '', message = '', funnelUrl = '' } = req.body || {};
-    const validEmails = emails.filter((e) => typeof e === 'string' && e.includes('@'));
+    const unsubSet = new Set(readUnsubscribed().map((e) => String(e).toLowerCase()));
+    const validEmails = emails
+      .map((e) => String(e || '').trim().toLowerCase())
+      .filter((e) => e.includes('@') && !unsubSet.has(e));
     if (validEmails.length === 0) {
-      return res.status(400).json({ error: 'No hay correos válidos seleccionados.' });
+      return res.status(400).json({ error: 'No hay correos activos/suscritos seleccionados.' });
     }
     if (!subject.trim() || !message.trim()) {
       return res.status(400).json({ error: 'El asunto y el mensaje son obligatorios.' });
@@ -423,32 +464,51 @@ app.post('/api/remarketing/send', requireAdmin, async (req, res) => {
       auth: { user: cfg.user, pass: cfg.pass },
     });
 
-    const htmlBody = `
-      <div style="font-family: Arial, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 16px;">
-        <div style="white-space: pre-line; font-size: 15px; line-height: 1.6; color: #1e293b;">${message
-          .replace(/&/g, '&amp;')
-          .replace(/</g, '&lt;')
-          .replace(/>/g, '&gt;')}</div>
-        ${
-          funnelUrl
-            ? `<div style="margin-top: 24px; text-align: center;">
-                <a href="${funnelUrl}" style="display: inline-block; background: #16a34a; color: #ffffff; font-weight: bold; text-decoration: none; padding: 14px 28px; border-radius: 12px; font-size: 16px;">VER OFERTA EXCLUSIVA AHORA →</a>
-               </div>`
-            : ''
-        }
-      </div>
-    `;
+    const baseUrl = `${req.protocol}://${req.get('host')}`;
+    const safeBody = message
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
 
     let sentCount = 0;
-    for (const to of validEmails) {
+    for (let i = 0; i < validEmails.length; i++) {
+      const to = validEmails[i];
+      const unsubUrl = `${baseUrl}/api/remarketing/unsubscribe?email=${encodeURIComponent(to)}`;
+      const htmlBody = `
+        <div style="font-family: Arial, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 16px; background: #ffffff;">
+          <div style="white-space: pre-line; font-size: 15px; line-height: 1.6; color: #1e293b;">${safeBody}</div>
+          ${
+            funnelUrl
+              ? `<div style="margin-top: 24px; text-align: center;">
+                  <a href="${funnelUrl}" style="display: inline-block; background: #16a34a; color: #ffffff; font-weight: bold; text-decoration: none; padding: 14px 28px; border-radius: 12px; font-size: 16px;">VER OFERTA EXCLUSIVA AHORA →</a>
+                 </div>`
+              : ''
+          }
+          <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 28px 0 14px;" />
+          <p style="font-size: 11px; color: #64748b; text-align: center; margin: 0; line-height: 1.5;">
+            Recibes este mensaje porque registraste tu correo en una compra o consulta previa.<br/>
+            <a href="${unsubUrl}" style="color: #64748b; text-decoration: underline;">Cancelar suscripción / No recibir más correos</a>
+          </p>
+        </div>
+      `;
+
       await transporter.sendMail({
         from: `"${cfg.fromName || 'Ofertas Exclusivas'}" <${cfg.user}>`,
+        replyTo: cfg.user,
         to,
         subject: subject.trim(),
-        text: funnelUrl ? `${message}\n\nVer oferta: ${funnelUrl}` : message,
+        text: `${message}${funnelUrl ? `\n\nVer oferta: ${funnelUrl}` : ''}\n\n---\nCancelar suscripción: ${unsubUrl}`,
         html: htmlBody,
+        headers: {
+          'List-Unsubscribe': `<${unsubUrl}>`,
+          'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+        },
       });
       sentCount += 1;
+      // Throttle 1.2s between messages to avoid Gmail burst-rate spam triggers
+      if (i < validEmails.length - 1) {
+        await new Promise((r) => setTimeout(r, 1200));
+      }
     }
 
     res.json({ ok: true, sentCount });

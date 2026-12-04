@@ -23,7 +23,7 @@ import FunnelRenderer from '../components/FunnelRenderer.jsx';
 const TABS = [
   { id: 'producto', label: 'Producto & URL', icon: ImageIcon },
   { id: 'ofertas', label: 'Cronómetro & Ofertas', icon: Clock },
-  { id: 'yape', label: 'Yape & WhatsApp', icon: Wallet },
+  { id: 'yape', label: 'Pagos (Yape / Hotmart)', icon: Wallet },
   { id: 'contenido', label: 'Contenido & Ads', icon: Sparkles },
 ];
 
@@ -842,6 +842,17 @@ export default function FunnelEditor() {
                           className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
                         />
                       </div>
+                      <input
+                        type="text"
+                        value={offer.hotmartUrl || ''}
+                        onChange={(e) => {
+                          const next = [...funnel.pricing.offers];
+                          next[idx] = { ...next[idx], hotmartUrl: e.target.value };
+                          updatePath('pricing.offers', next);
+                        }}
+                        placeholder="(Opcional) URL de pago Hotmart específica para este pack: https://pay.hotmart.com/..."
+                        className="w-full px-3 py-1.5 rounded-lg border border-orange-200 text-xs bg-orange-50/40"
+                      />
                     </div>
                   ))}
                 </div>
@@ -850,6 +861,59 @@ export default function FunnelEditor() {
 
             {activeTab === 'yape' && (
               <div className="space-y-5">
+                <SectionTitle title="Modo de Cobro del Botón Comprar" />
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  {[
+                    { id: 'yape', title: '🟣 Solo Yape', desc: 'QR + captura WhatsApp' },
+                    { id: 'hotmart', title: '🔥 Solo Hotmart', desc: 'Redirige directo al checkout' },
+                    { id: 'both', title: '⚡ Yape + Hotmart', desc: 'El cliente elige en el modal' },
+                  ].map((m) => {
+                    const currentMode = funnel.payment?.mode || 'yape';
+                    const active = currentMode === m.id;
+                    return (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => updatePath('payment.mode', m.id)}
+                        className={`p-3 rounded-2xl border-2 text-left transition cursor-pointer ${
+                          active
+                            ? 'border-[#742384] bg-purple-50 shadow-sm'
+                            : 'border-slate-200 bg-white hover:border-slate-300'
+                        }`}
+                      >
+                        <div className="text-xs font-black text-slate-900">{m.title}</div>
+                        <div className="text-[11px] text-slate-500 mt-0.5">{m.desc}</div>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {(funnel.payment?.mode === 'hotmart' || funnel.payment?.mode === 'both') && (
+                  <div className="bg-orange-50/80 border border-orange-200 rounded-2xl p-4 space-y-3">
+                    <div className="flex items-center gap-2 text-xs font-black text-orange-900">
+                      <img src="/logos/hotmart.png" alt="Hotmart" className="w-5 h-5 rounded" />
+                      <span>Configuración de Checkout Hotmart (Entrega Automática)</span>
+                    </div>
+                    <TextField
+                      label="URL de pago de Hotmart (General)"
+                      value={funnel.payment?.hotmartUrl}
+                      onChange={(v) => updatePath('payment.hotmartUrl', v)}
+                      placeholder="https://pay.hotmart.com/XXXXXXXX"
+                    />
+                    <TextField
+                      label="Texto del botón Hotmart"
+                      value={funnel.payment?.hotmartButtonText}
+                      onChange={(v) => updatePath('payment.hotmartButtonText', v)}
+                      placeholder="Pagar con Tarjeta / Hotmart (Entrega Automática)"
+                    />
+                    <p className="text-[11px] text-orange-800">
+                      💡 Si tienes distintos precios/paquetes, también puedes poner una URL de Hotmart diferente en cada paquete dentro de <strong>Cronómetro & Ofertas</strong>.
+                    </p>
+                  </div>
+                )}
+
+                {funnel.payment?.mode !== 'hotmart' && (
+                  <>
                 <SectionTitle title="Datos de Pago vía Yape (Modal Flotante)" />
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <TextField
@@ -927,6 +991,9 @@ export default function FunnelEditor() {
                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs focus:outline-none focus:ring-2 focus:ring-purple-600"
                   />
                 </div>
+
+                  </>
+                )}
 
                 <SectionTitle title="Botón de Compra y WhatsApp Consultas" />
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

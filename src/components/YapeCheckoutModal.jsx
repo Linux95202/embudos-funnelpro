@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { X, Copy, Check, ShieldCheck, MessageCircle, Smartphone, Sparkles } from 'lucide-react';
+import { X, Copy, Check, ShieldCheck, Smartphone, Sparkles, ExternalLink } from 'lucide-react';
 
 export default function YapeCheckoutModal({
   isOpen,
@@ -11,6 +11,8 @@ export default function YapeCheckoutModal({
 }) {
   const [copied, setCopied] = useState(false);
   const [customerEmail, setCustomerEmail] = useState('');
+  const [emailConsent, setEmailConsent] = useState(true);
+  const [activeMethod, setActiveMethod] = useState('yape');
 
   if (!isOpen || !funnel) return null;
 
@@ -18,6 +20,9 @@ export default function YapeCheckoutModal({
   const currency = pricing?.currency || 'S/';
   const amount = selectedOffer ? selectedOffer.price : pricing?.offerPrice || 0;
   const offerTitle = selectedOffer ? selectedOffer.title : funnel.name;
+  const hotmartUrl = (selectedOffer?.hotmartUrl || payment?.hotmartUrl || '').trim();
+  const showMethodTabs = payment?.mode === 'both' && Boolean(hotmartUrl);
+  const currentTab = showMethodTabs ? activeMethod : payment?.mode === 'hotmart' ? 'hotmart' : 'yape';
 
   const cleanNumber = (payment?.yapeNumber || '').replace(/\s+/g, '');
 
@@ -57,6 +62,7 @@ export default function YapeCheckoutModal({
           funnelName: funnel.name,
           slug: funnel.slug,
           customerEmail: customerEmail.trim(),
+          emailConsent,
           customerName: customerEmail.trim() ? customerEmail.split('@')[0] : 'Cliente WhatsApp',
           customerContact: customerEmail.trim(),
           offerTitle,
@@ -77,20 +83,31 @@ export default function YapeCheckoutModal({
         className="relative w-full max-w-md bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden max-h-[92vh] flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Yape Header */}
+        {/* Payment Header */}
         <div
           className="px-5 py-4 text-white flex items-center justify-between"
-          style={{ background: 'linear-gradient(135deg, #742384 0%, #5a1868 100%)' }}
+          style={{
+            background:
+              currentTab === 'hotmart'
+                ? 'linear-gradient(135deg, #f04e23 0%, #c8320b 100%)'
+                : 'linear-gradient(135deg, #742384 0%, #5a1868 100%)',
+          }}
         >
           <div className="flex items-center gap-2.5">
             <img
-              src="/logos/yape.png"
-              alt="Yape"
+              src={currentTab === 'hotmart' ? '/logos/hotmart.png' : '/logos/yape.png'}
+              alt={currentTab === 'hotmart' ? 'Hotmart' : 'Yape'}
               className="w-10 h-10 rounded-xl object-cover shadow-md border border-white/25 bg-white"
             />
             <div>
-              <h3 className="font-extrabold text-base leading-tight">Paga rápido con Yape</h3>
-              <p className="text-xs text-purple-100">Verificación inmediata por WhatsApp</p>
+              <h3 className="font-extrabold text-base leading-tight">
+                {currentTab === 'hotmart' ? 'Paga seguro con Hotmart' : 'Paga rápido con Yape'}
+              </h3>
+              <p className="text-xs text-white/85">
+                {currentTab === 'hotmart'
+                  ? 'Acceso inmediato a tu correo'
+                  : 'Verificación inmediata por WhatsApp'}
+              </p>
             </div>
           </div>
           <button
@@ -104,6 +121,36 @@ export default function YapeCheckoutModal({
 
         {/* Body */}
         <div className="p-5 overflow-y-auto space-y-4">
+          {/* Method Switcher (when mode === 'both') */}
+          {showMethodTabs && (
+            <div className="grid grid-cols-2 gap-2 bg-slate-100 p-1 rounded-2xl">
+              <button
+                type="button"
+                onClick={() => setActiveMethod('yape')}
+                className={`flex items-center justify-center gap-2 py-2 px-3 rounded-xl text-xs font-black transition cursor-pointer ${
+                  currentTab === 'yape'
+                    ? 'bg-white text-[#742384] shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <img src="/logos/yape.png" alt="" className="w-4 h-4 rounded" />
+                <span>Yape (Perú)</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveMethod('hotmart')}
+                className={`flex items-center justify-center gap-2 py-2 px-3 rounded-xl text-xs font-black transition cursor-pointer ${
+                  currentTab === 'hotmart'
+                    ? 'bg-white text-orange-600 shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <img src="/logos/hotmart.png" alt="" className="w-4 h-4 rounded" />
+                <span>Tarjeta / Hotmart</span>
+              </button>
+            </div>
+          )}
+
           {/* Order summary */}
           <div className="bg-purple-50 border border-purple-200 rounded-2xl p-3.5 flex items-center justify-between">
             <div className="pr-3">
@@ -113,12 +160,65 @@ export default function YapeCheckoutModal({
               <p className="text-sm font-bold text-slate-900 line-clamp-1">{offerTitle}</p>
             </div>
             <div className="text-right shrink-0">
-              <p className="text-[11px] text-slate-500">Total a yapear</p>
+              <p className="text-[11px] text-slate-500">Total a pagar</p>
               <p className="text-2xl font-black text-[#742384]">
                 {currency} {amount}
               </p>
             </div>
           </div>
+
+          {currentTab === 'hotmart' ? (
+            <div className="space-y-4">
+              <div className="bg-orange-50 border border-orange-200 rounded-2xl p-4 text-center space-y-2">
+                <img src="/logos/hotmart.png" alt="Hotmart" className="w-12 h-12 mx-auto rounded-xl shadow-sm" />
+                <h4 className="font-black text-sm text-slate-900">
+                  Pago seguro vía Hotmart • Entrega Automática
+                </h4>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  Paga con tarjeta de crédito/débito, PayPal o efectivo desde cualquier país y recibe tu acceso al instante en tu correo.
+                </p>
+              </div>
+
+              <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3 space-y-2">
+                <div className="relative flex items-center">
+                  <img
+                    src="/logos/gmail.svg"
+                    alt=""
+                    className="w-4 h-4 absolute left-3.5 pointer-events-none opacity-80"
+                  />
+                  <input
+                    type="email"
+                    value={customerEmail}
+                    onChange={(e) => setCustomerEmail(e.target.value)}
+                    placeholder="Tu correo (ej. nombre@gmail.com)"
+                    className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500 bg-white"
+                  />
+                </div>
+                <label className="flex items-center gap-2 text-[11px] text-slate-600 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={emailConsent}
+                    onChange={(e) => setEmailConsent(e.target.checked)}
+                    className="accent-orange-600 w-3.5 h-3.5 rounded"
+                  />
+                  <span>Acepto recibir mi acceso y ofertas VIP (cero spam)</span>
+                </label>
+              </div>
+
+              <a
+                href={hotmartUrl || '#'}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={handleProofClick}
+                className="w-full flex items-center justify-center gap-2.5 py-4 px-5 rounded-2xl bg-gradient-to-r from-orange-500 to-rose-600 hover:brightness-110 text-white font-black text-base shadow-lg shadow-orange-500/30 transition"
+              >
+                <img src="/logos/hotmart.png" alt="" className="w-6 h-6 rounded bg-white p-0.5" />
+                <span>{payment?.hotmartButtonText || 'Ir a pagar en Hotmart'}</span>
+                <ExternalLink className="w-4 h-4" />
+              </a>
+            </div>
+          ) : (
+            <>
 
           {/* QR Code */}
           <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 text-center">
@@ -188,20 +288,43 @@ export default function YapeCheckoutModal({
             ))}
           </div>
 
-          {/* Step 2: Email Capture + Glowing WhatsApp Button */}
+          {/* Step 2: Email Capture with Gmail Logo + Consent + Glowing WhatsApp Button */}
           <div className="pt-2 border-t border-slate-200 space-y-3">
-            <div className="flex items-center gap-1.5 text-xs font-bold text-slate-700">
-              <Sparkles className="w-4 h-4 text-emerald-600" />
-              <span>Paso final: Ingresa tu correo y envía tu captura</span>
-            </div>
+            <div className="bg-gradient-to-br from-purple-50 to-emerald-50/70 border border-purple-200 rounded-2xl p-3 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <img src="/logos/gmail.svg" alt="Correo" className="w-5 h-5 shrink-0" />
+                  <span className="text-xs font-extrabold text-slate-800">
+                    Paso final: Recibe tu acceso y envía tu captura
+                  </span>
+                </div>
+              </div>
 
-            <input
-              type="email"
-              value={customerEmail}
-              onChange={(e) => setCustomerEmail(e.target.value)}
-              placeholder="Tu correo electrónico (ej. tucorreo@gmail.com)"
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-purple-600 bg-slate-50 focus:bg-white"
-            />
+              <div className="relative flex items-center">
+                <img
+                  src="/logos/gmail.svg"
+                  alt=""
+                  className="w-4 h-4 absolute left-3.5 pointer-events-none opacity-80"
+                />
+                <input
+                  type="email"
+                  value={customerEmail}
+                  onChange={(e) => setCustomerEmail(e.target.value)}
+                  placeholder="Tu correo (ej. nombre@gmail.com)"
+                  className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-purple-200 text-sm focus:outline-none focus:ring-2 focus:ring-[#742384] bg-white shadow-sm"
+                />
+              </div>
+
+              <label className="flex items-center gap-2 text-[11px] text-slate-600 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={emailConsent}
+                  onChange={(e) => setEmailConsent(e.target.checked)}
+                  className="accent-[#742384] w-3.5 h-3.5 rounded"
+                />
+                <span>Acepto recibir mi comprobante y ofertas VIP (cero spam)</span>
+              </label>
+            </div>
 
             <a
               href={buildWhatsappUrl()}
@@ -221,6 +344,8 @@ export default function YapeCheckoutModal({
               Se enviará al +{ (payment?.proofWhatsappNumber || '').replace(/\D/g, '') } para verificación inmediata
             </p>
           </div>
+            </>
+          )}
         </div>
       </div>
     </div>

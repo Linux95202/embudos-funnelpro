@@ -15,6 +15,7 @@ build/
 # Sensitive runtime data (SMTP credentials & customer leads)
 data/smtp.json
 data/orders.json
+data/unsubscribed.json
 
 # Logs & OS files
 *.log
