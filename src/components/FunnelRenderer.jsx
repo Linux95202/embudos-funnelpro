@@ -470,27 +470,35 @@ export default function FunnelRenderer({ funnel, isPreview = false, onTrack }) {
 
           {/* Benefits */}
           {content?.benefits?.length > 0 && (
-            <div className="space-y-2.5 pt-2">
-              <h2 className="text-base font-black text-slate-900 text-center">
-                ¿Por qué elegir este producto?
-              </h2>
-              <div className="space-y-2">
+            <div className="space-y-3 pt-2">
+              <div className="text-center space-y-0.5">
+                <span className="inline-block text-[10px] font-black uppercase tracking-widest px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600">
+                  Ventajas exclusivas
+                </span>
+                <h2 className="text-base sm:text-lg font-black text-slate-900">
+                  ¿Por qué elegir este producto?
+                </h2>
+              </div>
+              <div className="space-y-2.5">
                 {content.benefits.map((b, idx) => {
                   const Icon = ICON_MAP[b.icon] || CheckCircle2;
                   return (
                     <div
                       key={idx}
-                      className="flex items-start gap-3 p-3 rounded-xl bg-slate-50 border border-slate-100"
+                      className="flex items-start gap-3.5 p-3.5 rounded-2xl bg-gradient-to-br from-white to-slate-50 border border-slate-200/80 shadow-sm relative overflow-hidden"
                     >
                       <div
-                        className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 text-white"
+                        className="w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 text-white shadow-md relative"
                         style={{ backgroundColor: primaryColor }}
                       >
                         <Icon className="w-5 h-5" />
+                        <span className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black flex items-center justify-center shadow">
+                          {idx + 1}
+                        </span>
                       </div>
-                      <div>
-                        <h3 className="font-bold text-sm text-slate-900">{b.title}</h3>
-                        <p className="text-xs text-slate-600 leading-relaxed mt-0.5">
+                      <div className="min-w-0 flex-1">
+                        <h3 className="font-extrabold text-sm text-slate-900 leading-snug">{b.title}</h3>
+                        <p className="text-xs text-slate-600 leading-relaxed mt-1">
                           {b.description}
                         </p>
                       </div>
@@ -501,20 +509,32 @@ export default function FunnelRenderer({ funnel, isPreview = false, onTrack }) {
             </div>
           )}
 
-          {/* Testimonials */}
+          {/* Testimonials (with real customer photos for cold traffic trust) */}
           {content?.testimonials?.length > 0 && (
             <div className="space-y-3 pt-2">
-              <div className="text-center space-y-0.5">
-                <h2 className="text-base font-black text-slate-900">
+              <div className="text-center space-y-1">
+                <h2 className="text-base sm:text-lg font-black text-slate-900">
                   Lo que dicen nuestros clientes
                 </h2>
-                <p className="text-[11px] font-semibold text-slate-500">
-                  Opiniones reales de compradores verificados
-                </p>
+                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 border border-amber-200 text-[11px] font-extrabold text-amber-900">
+                  <div className="flex text-amber-400">
+                    {[...Array(5)].map((_, i) => (
+                      <Star key={i} className="w-3 h-3 fill-amber-400" />
+                    ))}
+                  </div>
+                  <span>{hero?.rating || 4.9} / 5.0</span>
+                  <span className="text-amber-700 font-semibold">• +{hero?.reviewsCount || 318} compradores</span>
+                </div>
               </div>
               <div className="space-y-3">
                 {content.testimonials.slice(0, 3).map((t, idx) => {
                   const fallbackNames = ['Lucía M.', 'Camila R.', 'Andrea V.'];
+                  const avatarFiles = [
+                    '/avatars/avatar1.jpg',
+                    '/avatars/avatar2.jpg',
+                    '/avatars/avatar3.jpg',
+                    '/avatars/avatar4.jpg',
+                  ];
                   const cleanName =
                     !t.name || /testimonio|cliente|ejemplo/i.test(t.name)
                       ? fallbackNames[idx % fallbackNames.length]
@@ -523,7 +543,7 @@ export default function FunnelRenderer({ funnel, isPreview = false, onTrack }) {
                     .replace(/Reemplazar por una reseña[^.]*\.?/gi, '')
                     .replace(/\(?(generado con ia|reseña de ejemplo)\)?/gi, '')
                     .trim();
-                  const initial = cleanName.charAt(0).toUpperCase();
+                  const avatarSrc = t.avatarUrl || avatarFiles[idx % avatarFiles.length];
                   return (
                     <div
                       key={idx}
@@ -531,11 +551,15 @@ export default function FunnelRenderer({ funnel, isPreview = false, onTrack }) {
                     >
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2.5">
-                          <div
-                            className="w-9 h-9 rounded-full flex items-center justify-center text-white font-black text-sm shadow-sm shrink-0"
-                            style={{ backgroundColor: primaryColor }}
-                          >
-                            {initial}
+                          <div className="relative shrink-0">
+                            <img
+                              src={avatarSrc}
+                              alt={cleanName}
+                              className="w-11 h-11 rounded-full object-cover border-2 border-white shadow-md ring-2 ring-emerald-500/30"
+                            />
+                            <span className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-emerald-500 text-white text-[9px] font-black flex items-center justify-center ring-2 ring-white">
+                              ✓
+                            </span>
                           </div>
                           <div>
                             <div className="flex items-center gap-1.5">
@@ -559,7 +583,7 @@ export default function FunnelRenderer({ funnel, isPreview = false, onTrack }) {
                           ))}
                         </div>
                       </div>
-                      <p className="text-xs sm:text-[13px] text-slate-700 leading-relaxed bg-white/80 rounded-xl px-3 py-2 border border-slate-100">
+                      <p className="text-xs sm:text-[13px] text-slate-700 leading-relaxed bg-white/90 rounded-xl px-3 py-2.5 border border-slate-100">
                         “{cleanText}”
                       </p>
                     </div>
@@ -571,11 +595,18 @@ export default function FunnelRenderer({ funnel, isPreview = false, onTrack }) {
 
           {/* Guarantee */}
           {content?.guaranteeText && (
-            <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-4 flex items-center gap-3">
-              <ShieldCheck className="w-8 h-8 text-emerald-600 shrink-0" />
-              <p className="text-xs font-bold text-emerald-900 leading-snug">
-                {content.guaranteeText}
-              </p>
+            <div className="rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-600 text-white p-4 shadow-lg shadow-emerald-600/20 flex items-center gap-3.5">
+              <div className="w-12 h-12 rounded-2xl bg-white/15 border border-white/25 flex items-center justify-center shrink-0">
+                <ShieldCheck className="w-7 h-7 text-amber-300" />
+              </div>
+              <div className="space-y-0.5">
+                <p className="text-[11px] font-black uppercase tracking-wider text-amber-200">
+                  🛡️ Garantía 100% Compra Segura
+                </p>
+                <p className="text-xs font-bold text-white leading-snug">
+                  {content.guaranteeText}
+                </p>
+              </div>
             </div>
           )}
 

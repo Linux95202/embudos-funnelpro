@@ -135,7 +135,7 @@
           "answer": "Yapea el monto exacto, envía la captura por WhatsApp y, tras verificar el pago, recibirás las instrucciones de acceso digital."
         }
       ],
-      "guaranteeText": "Antes de comprar, confirma con el vendedor el formato, el contenido exacto y las condiciones de soporte del material digital.",
+      "guaranteeText": "Garantía Total de Satisfacción: Acceso inmediato y soporte directo por WhatsApp si necesitas ayuda para descargar.",
       "fomoEnabled": true,
       "valueStack": [
         {
@@ -160,7 +160,7 @@
       "tiktokPixelId": ""
     },
     "stats": {
-      "views": 34,
+      "views": 35,
       "buyClicks": 14,
       "proofClicks": 0
     }
