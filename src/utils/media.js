@@ -57,3 +57,38 @@ export function parseVideoUrl(rawUrl) {
   // Fallback: treat any other URL as direct HTML5 video stream
   return { type: 'video', src: url, label: 'Video' };
 }
+
+/**
+ * Appends UTM, src, xcod and optional buyer email to a Hotmart checkout URL
+ * so ad campaign tracking and prefilled checkout work seamlessly.
+ */
+export function buildHotmartCheckoutUrl(rawUrl, buyerEmail = '') {
+  const base = String(rawUrl || '').trim();
+  if (!base) return '#';
+  try {
+    const target = new URL(base);
+    if (typeof window !== 'undefined' && window.location.search) {
+      const current = new URLSearchParams(window.location.search);
+      const trackKeys = ['src', 'xcod', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'sck'];
+      for (const key of trackKeys) {
+        const val = current.get(key);
+        if (val && !target.searchParams.has(key)) {
+          target.searchParams.set(key, val);
+        }
+      }
+      if (!target.searchParams.has('src')) {
+        const srcParts = [current.get('utm_source'), current.get('utm_campaign')].filter(Boolean);
+        if (srcParts.length > 0) {
+          target.searchParams.set('src', srcParts.join('_'));
+        }
+      }
+    }
+    const cleanEmail = String(buyerEmail || '').trim();
+    if (cleanEmail && cleanEmail.includes('@') && !target.searchParams.has('email')) {
+      target.searchParams.set('email', cleanEmail);
+    }
+    return target.toString();
+  } catch {
+    return base;
+  }
+}

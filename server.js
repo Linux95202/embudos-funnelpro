@@ -435,6 +435,66 @@ app.delete('/api/orders/:id', requireAdmin, async (req, res) => {
   }
 });
 
+// Hotmart Webhook (receives PURCHASE_APPROVED / PURCHASE_COMPLETE and saves lead + order)
+app.post('/api/webhooks/hotmart', async (req, res) => {
+  try {
+    const expectedHottok = process.env.HOTMART_HOTTOK || '';
+    if (expectedHottok) {
+      const provided = req.headers['x-hotmart-hottok'] || req.body?.hottok || '';
+      if (String(provided) !== expectedHottok) {
+        return res.status(401).json({ error: 'Hottok inválido' });
+      }
+    }
+
+    const body = req.body || {};
+    const event = String(body.event || body.status || '').toUpperCase();
+    const isApproved =
+      !event ||
+      event.includes('APPROVED') ||
+      event.includes('COMPLETE') ||
+      event.includes('PAID');
+
+    if (!isApproved) {
+      return res.json({ ok: true, ignored: event });
+    }
+
+    const buyer = body.data?.buyer || {};
+    const product = body.data?.product || {};
+    const purchase = body.data?.purchase || {};
+
+    const customerEmail = String(buyer.email || body.email || '').trim().toLowerCase();
+    const customerName = String(buyer.name || body.name || customerEmail || 'Cliente Hotmart').trim();
+    const productName = String(product.name || body.prod_name || 'Producto Hotmart').trim();
+    const amount = Number(purchase.price?.value ?? body.price ?? 0);
+    const currency = String(purchase.price?.currency_value || body.currency || 'USD').trim();
+    const txId = String(purchase.transaction || body.transaction || `hm_${Date.now()}`);
+
+    const orders = await readOrders();
+    if (!orders.some((o) => o.id === txId)) {
+      orders.unshift({
+        id: txId,
+        funnelId: 'hotmart',
+        funnelName: productName,
+        slug: 'hotmart',
+        customerEmail,
+        emailConsent: true,
+        customerName,
+        customerContact: customerEmail,
+        offerTitle: `Hotmart (${txId})`,
+        amount,
+        currency,
+        status: 'pagado_hotmart',
+        createdAt: new Date().toISOString(),
+      });
+      await writeOrders(orders);
+    }
+
+    res.json({ ok: true, recorded: true, transaction: txId });
+  } catch (err) {
+    res.status(500).json({ error: 'Error procesando webhook de Hotmart', details: err.message });
+  }
+});
+
 // Remarketing: list unique captured customer emails (admin, respecting consent & unsubscribe)
 app.get('/api/remarketing/emails', requireAdmin, async (req, res) => {
   try {

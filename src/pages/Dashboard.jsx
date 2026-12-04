@@ -624,6 +624,7 @@ export default function Dashboard() {
                           >
                             <option value="pendiente">⏳ Pendiente</option>
                             <option value="verificado">✅ Yape Verificado</option>
+                            <option value="pagado_hotmart">🔥 Pagado en Hotmart</option>
                             <option value="enviado">🚀 Entregado / Enviado</option>
                           </select>
                         </td>

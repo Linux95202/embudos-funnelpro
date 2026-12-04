@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import CountdownTimer from './CountdownTimer.jsx';
 import YapeCheckoutModal from './YapeCheckoutModal.jsx';
-import { parseVideoUrl } from '../utils/media.js';
+import { parseVideoUrl, buildHotmartCheckoutUrl } from '../utils/media.js';
 
 const ICON_MAP = {
   zap: Zap,
@@ -110,7 +110,7 @@ export default function FunnelRenderer({ funnel, isPreview = false, onTrack }) {
       if (window.ttq) window.ttq.track('InitiateCheckout', { value: displayPrice, currency: 'PEN' });
     }
     if (paymentMode === 'hotmart' && activeHotmartUrl) {
-      window.open(activeHotmartUrl, '_blank', 'noopener,noreferrer');
+      window.open(buildHotmartCheckoutUrl(activeHotmartUrl), '_blank', 'noopener,noreferrer');
       return;
     }
     setIsCheckoutOpen(true);
@@ -439,6 +439,19 @@ export default function FunnelRenderer({ funnel, isPreview = false, onTrack }) {
                 <Lock className="w-3.5 h-3.5 text-emerald-600" />
                 {cta.buyButtonSubtext}
               </p>
+            )}
+            {(paymentMode === 'hotmart' || paymentMode === 'both') && (
+              <div className="bg-orange-50/80 border border-orange-200/80 rounded-xl px-3 py-2 text-center space-y-1">
+                <div className="flex items-center justify-center gap-1.5 flex-wrap text-[10px] font-black text-slate-700">
+                  <span className="px-2 py-0.5 rounded bg-white border border-slate-200">VISA</span>
+                  <span className="px-2 py-0.5 rounded bg-white border border-slate-200">Mastercard</span>
+                  <span className="px-2 py-0.5 rounded bg-white border border-slate-200">PayPal</span>
+                  <span className="px-2 py-0.5 rounded bg-white border border-slate-200">Efectivo</span>
+                </div>
+                <p className="text-[11px] font-bold text-orange-900">
+                  🛡️ Compra protegida • Garantía de 7 días respaldada por Hotmart
+                </p>
+              </div>
             )}
           </div>
 

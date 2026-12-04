@@ -907,8 +907,16 @@ export default function FunnelEditor() {
                       placeholder="Pagar con Tarjeta / Hotmart (Entrega Automática)"
                     />
                     <p className="text-[11px] text-orange-800">
-                      💡 Si tienes distintos precios/paquetes, también puedes poner una URL de Hotmart diferente en cada paquete dentro de <strong>Cronómetro & Ofertas</strong>.
+                      💡 Si tienes distintos precios/paquetes, también puedes poner una URL de Hotmart diferente en cada paquete dentro de <strong>Cronómetro & Ofertas</strong>. Los parámetros UTM/src de tus anuncios se pasan automáticamente.
                     </p>
+                    <div className="bg-white/90 border border-orange-200 rounded-xl p-2.5 text-[11px] space-y-1">
+                      <span className="font-bold text-slate-700 block">
+                        Webhook automático de Hotmart (pega esta URL en Hotmart → Herramientas → Webhook):
+                      </span>
+                      <code className="block font-mono text-orange-700 break-all select-all">
+                        {window.location.origin}/api/webhooks/hotmart
+                      </code>
+                    </div>
                   </div>
                 )}
 

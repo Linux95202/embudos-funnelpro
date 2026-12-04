@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { X, Copy, Check, ShieldCheck, Smartphone, Sparkles, ExternalLink } from 'lucide-react';
+import { buildHotmartCheckoutUrl } from '../utils/media.js';
 
 export default function YapeCheckoutModal({
   isOpen,
@@ -206,7 +207,7 @@ export default function YapeCheckoutModal({
               </div>
 
               <a
-                href={hotmartUrl || '#'}
+                href={buildHotmartCheckoutUrl(hotmartUrl, customerEmail)}
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={handleProofClick}
@@ -216,6 +217,13 @@ export default function YapeCheckoutModal({
                 <span>{payment?.hotmartButtonText || 'Ir a pagar en Hotmart'}</span>
                 <ExternalLink className="w-4 h-4" />
               </a>
+
+              <div className="flex items-center justify-center gap-1.5 flex-wrap text-[10px] font-black text-slate-600 pt-1">
+                <span className="px-2 py-0.5 rounded bg-slate-100 border border-slate-200">VISA</span>
+                <span className="px-2 py-0.5 rounded bg-slate-100 border border-slate-200">Mastercard</span>
+                <span className="px-2 py-0.5 rounded bg-slate-100 border border-slate-200">PayPal</span>
+                <span className="text-emerald-700 font-bold ml-1">• Garantía 7 días</span>
+              </div>
             </div>
           ) : (
             <>
