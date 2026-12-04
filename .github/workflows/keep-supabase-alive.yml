@@ -2,8 +2,8 @@ name: Keep Supabase Alive
 
 on:
   schedule:
-    # Runs every 3 days at 12:00 UTC so Supabase free tier never pauses (7-day limit)
-    - cron: '0 12 */3 * *'
+    # Runs every hour so Supabase stays active continuously
+    - cron: '0 * * * *'
   workflow_dispatch:
 
 jobs:
