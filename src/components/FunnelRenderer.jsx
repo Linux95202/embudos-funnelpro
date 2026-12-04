@@ -144,13 +144,19 @@ export default function FunnelRenderer({ funnel, isPreview = false, onTrack }) {
   return (
     <div className={`${isPreview ? 'min-h-full' : 'min-h-screen'} bg-slate-100 flex justify-center`}>
       <div className={`w-full max-w-lg bg-white ${isPreview ? 'min-h-full' : 'min-h-screen'} shadow-2xl flex flex-col relative pb-24`}>
-        {/* Top Urgency Bar */}
+        {/* Top Urgency Bar (compact 1-line with live indicator) */}
         {header?.topBarEnabled && (
           <div
-            className="text-white text-center text-xs font-extrabold tracking-wide py-2 px-3"
-            style={{ backgroundColor: primaryColor }}
+            className="text-white text-center text-[11px] sm:text-xs font-extrabold tracking-wide py-1.5 px-3 shadow-sm flex items-center justify-center gap-2"
+            style={{
+              background: `linear-gradient(90deg, ${primaryColor} 0%, ${primaryColor}dd 50%, ${primaryColor} 100%)`,
+            }}
           >
-            {header.topBarText}
+            <span className="relative flex h-2 w-2 shrink-0">
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-300 opacity-80" />
+              <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-400" />
+            </span>
+            <span className="truncate">{header.topBarText}</span>
           </div>
         )}
 

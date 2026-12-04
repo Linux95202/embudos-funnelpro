@@ -767,7 +767,7 @@ Devuelve ÚNICAMENTE un objeto JSON válido (sin markdown) con esta estructura:
     "accentColor": "#f59e0b"
   },
   "header": {
-    "topBarText": "Barra superior acorde al tipo de producto (ej. descarga inmediata o envío gratis)"
+    "topBarText": "Texto MUY CORTO (máximo 42 caracteres, 5-7 palabras) para 1 sola línea en móvil, ej: 🔥 OFERTA ÚNICA HOY • ACCESO INMEDIATO"
   },
   "hero": {
     "badgeText": "Etiqueta corta llamativa (ej. ACCESO INMEDIATO -60% DCTO o OFERTA LIMITADA)",
@@ -940,7 +940,7 @@ Devuelve ÚNICAMENTE un objeto JSON válido (sin markdown) con esta estructura:
         slug,
         theme: { primaryColor, ctaColor, accentColor: '#f59e0b' },
         header: {
-          topBarText: `⚡ ACCESO DIGITAL INMEDIATO • DESCARGA AL INSTANTE POR YAPE`,
+          topBarText: `⚡ OFERTA ÚNICA HOY • ACCESO INMEDIATO`,
         },
         hero: {
           badgeText: `OFERTA ÚNICA -${pct}% HOY`,
@@ -1016,7 +1016,7 @@ Devuelve ÚNICAMENTE un objeto JSON válido (sin markdown) con esta estructura:
         slug,
         theme: { primaryColor, ctaColor, accentColor: '#f59e0b' },
         header: {
-          topBarText: `🔥 ENVÍO GRATIS SOLO POR HOY EN ${title.toUpperCase()} • PAGO YAPE`,
+          topBarText: `🔥 ENVÍO GRATIS SOLO HOY • PAGO YAPE`,
         },
         hero: {
           badgeText: 'OFERTA RELÁMPAGO -50% DCTO',
