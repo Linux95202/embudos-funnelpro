@@ -190,7 +190,8 @@ async function writeUnsubscribed(list) {
 
 async function readSmtp() {
   if (HAS_SUPABASE) {
-    return sbGet('smtp', null);
+    const val = await sbGet('smtp', {});
+    return val && Object.keys(val).length > 0 ? val : null;
   }
   if (!fs.existsSync(SMTP_FILE)) return null;
   return JSON.parse(fs.readFileSync(SMTP_FILE, 'utf-8'));
