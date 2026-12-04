@@ -59,6 +59,10 @@ function requireAdmin(req, res, next) {
 }
 
 const IS_VERCEL = Boolean(process.env.VERCEL);
+const SUPABASE_URL = (process.env.SUPABASE_URL || '').replace(/\/+$/, '');
+const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_KEY || '';
+const HAS_SUPABASE = Boolean(SUPABASE_URL && SUPABASE_KEY);
+
 const SEED_FUNNELS_FILE = path.join(__dirname, 'data', 'funnels.json');
 const DATA_DIR = IS_VERCEL ? path.join('/tmp', 'funnelpro-data') : path.join(__dirname, 'data');
 const FUNNELS_FILE = path.join(DATA_DIR, 'funnels.json');
@@ -69,20 +73,23 @@ const UNSUB_FILE = path.join(DATA_DIR, 'unsubscribed.json');
 app.use(cors());
 app.use(express.json({ limit: '10mb' }));
 
+function getDefaultSeedFunnels() {
+  if (fs.existsSync(SEED_FUNNELS_FILE)) {
+    try {
+      return JSON.parse(fs.readFileSync(SEED_FUNNELS_FILE, 'utf-8'));
+    } catch {
+      // Fallback
+    }
+  }
+  return [createDefaultFunnel()];
+}
+
 function ensureDataFile() {
   if (!fs.existsSync(DATA_DIR)) {
     fs.mkdirSync(DATA_DIR, { recursive: true });
   }
   if (!fs.existsSync(FUNNELS_FILE)) {
-    let seed = [createDefaultFunnel()];
-    if (IS_VERCEL && fs.existsSync(SEED_FUNNELS_FILE)) {
-      try {
-        seed = JSON.parse(fs.readFileSync(SEED_FUNNELS_FILE, 'utf-8'));
-      } catch {
-        // Use default seed
-      }
-    }
-    fs.writeFileSync(FUNNELS_FILE, JSON.stringify(seed, null, 2), 'utf-8');
+    fs.writeFileSync(FUNNELS_FILE, JSON.stringify(getDefaultSeedFunnels(), null, 2), 'utf-8');
   }
   if (!fs.existsSync(ORDERS_FILE)) {
     fs.writeFileSync(ORDERS_FILE, JSON.stringify([], null, 2), 'utf-8');
@@ -92,35 +99,110 @@ function ensureDataFile() {
   }
 }
 
-function readUnsubscribed() {
-  ensureDataFile();
-  return JSON.parse(fs.readFileSync(UNSUB_FILE, 'utf-8'));
+async function sbGet(key, fallbackValue) {
+  const res = await fetch(
+    `${SUPABASE_URL}/rest/v1/funnelpro_store?key=eq.${encodeURIComponent(key)}&select=value`,
+    {
+      headers: {
+        apikey: SUPABASE_KEY,
+        Authorization: `Bearer ${SUPABASE_KEY}`,
+      },
+    }
+  );
+  if (!res.ok) {
+    throw new Error(`Supabase GET ${key} failed (${res.status})`);
+  }
+  const rows = await res.json();
+  if (Array.isArray(rows) && rows.length > 0 && rows[0].value !== undefined) {
+    return rows[0].value;
+  }
+  // Seed initial value if not present yet
+  await sbSet(key, fallbackValue);
+  return fallbackValue;
 }
 
-function writeUnsubscribed(list) {
-  ensureDataFile();
-  fs.writeFileSync(UNSUB_FILE, JSON.stringify(list, null, 2), 'utf-8');
+async function sbSet(key, value) {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/funnelpro_store?on_conflict=key`, {
+    method: 'POST',
+    headers: {
+      apikey: SUPABASE_KEY,
+      Authorization: `Bearer ${SUPABASE_KEY}`,
+      'Content-Type': 'application/json',
+      Prefer: 'resolution=merge-duplicates',
+    },
+    body: JSON.stringify({ key, value, updated_at: new Date().toISOString() }),
+  });
+  if (!res.ok) {
+    throw new Error(`Supabase SET ${key} failed (${res.status})`);
+  }
 }
 
-function readOrders() {
+async function readFunnels() {
+  if (HAS_SUPABASE) {
+    return sbGet('funnels', getDefaultSeedFunnels());
+  }
+  ensureDataFile();
+  return JSON.parse(fs.readFileSync(FUNNELS_FILE, 'utf-8'));
+}
+
+async function writeFunnels(funnels) {
+  if (HAS_SUPABASE) {
+    await sbSet('funnels', funnels);
+    return;
+  }
+  ensureDataFile();
+  fs.writeFileSync(FUNNELS_FILE, JSON.stringify(funnels, null, 2), 'utf-8');
+}
+
+async function readOrders() {
+  if (HAS_SUPABASE) {
+    return sbGet('orders', []);
+  }
   ensureDataFile();
   return JSON.parse(fs.readFileSync(ORDERS_FILE, 'utf-8'));
 }
 
-function writeOrders(orders) {
+async function writeOrders(orders) {
+  if (HAS_SUPABASE) {
+    await sbSet('orders', orders);
+    return;
+  }
   ensureDataFile();
   fs.writeFileSync(ORDERS_FILE, JSON.stringify(orders, null, 2), 'utf-8');
 }
 
-function readFunnels() {
+async function readUnsubscribed() {
+  if (HAS_SUPABASE) {
+    return sbGet('unsubscribed', []);
+  }
   ensureDataFile();
-  const raw = fs.readFileSync(FUNNELS_FILE, 'utf-8');
-  return JSON.parse(raw);
+  return JSON.parse(fs.readFileSync(UNSUB_FILE, 'utf-8'));
 }
 
-function writeFunnels(funnels) {
+async function writeUnsubscribed(list) {
+  if (HAS_SUPABASE) {
+    await sbSet('unsubscribed', list);
+    return;
+  }
   ensureDataFile();
-  fs.writeFileSync(FUNNELS_FILE, JSON.stringify(funnels, null, 2), 'utf-8');
+  fs.writeFileSync(UNSUB_FILE, JSON.stringify(list, null, 2), 'utf-8');
+}
+
+async function readSmtp() {
+  if (HAS_SUPABASE) {
+    return sbGet('smtp', null);
+  }
+  if (!fs.existsSync(SMTP_FILE)) return null;
+  return JSON.parse(fs.readFileSync(SMTP_FILE, 'utf-8'));
+}
+
+async function writeSmtp(cfg) {
+  if (HAS_SUPABASE) {
+    await sbSet('smtp', cfg);
+    return;
+  }
+  ensureDataFile();
+  fs.writeFileSync(SMTP_FILE, JSON.stringify(cfg, null, 2), 'utf-8');
 }
 
 function sanitizeSlug(slug) {
@@ -157,9 +239,9 @@ app.post('/api/auth/logout', (req, res) => {
 });
 
 // List all funnels (admin)
-app.get('/api/funnels', requireAdmin, (req, res) => {
+app.get('/api/funnels', requireAdmin, async (req, res) => {
   try {
-    const funnels = readFunnels();
+    const funnels = await readFunnels();
     res.json(funnels);
   } catch (err) {
     res.status(500).json({ error: 'Error al leer embudos', details: err.message });
@@ -167,9 +249,9 @@ app.get('/api/funnels', requireAdmin, (req, res) => {
 });
 
 // Get funnel by slug (for public /f/:slug URL)
-app.get('/api/funnels/slug/:slug', (req, res) => {
+app.get('/api/funnels/slug/:slug', async (req, res) => {
   try {
-    const funnels = readFunnels();
+    const funnels = await readFunnels();
     const funnel = funnels.find((f) => f.slug === req.params.slug);
     if (!funnel) {
       return res.status(404).json({ error: 'Embudo no encontrado' });
@@ -181,9 +263,9 @@ app.get('/api/funnels/slug/:slug', (req, res) => {
 });
 
 // Get funnel by id (admin)
-app.get('/api/funnels/:id', requireAdmin, (req, res) => {
+app.get('/api/funnels/:id', requireAdmin, async (req, res) => {
   try {
-    const funnels = readFunnels();
+    const funnels = await readFunnels();
     const funnel = funnels.find((f) => f.id === req.params.id);
     if (!funnel) {
       return res.status(404).json({ error: 'Embudo no encontrado' });
@@ -195,9 +277,9 @@ app.get('/api/funnels/:id', requireAdmin, (req, res) => {
 });
 
 // Create new funnel (admin)
-app.post('/api/funnels', requireAdmin, (req, res) => {
+app.post('/api/funnels', requireAdmin, async (req, res) => {
   try {
-    const funnels = readFunnels();
+    const funnels = await readFunnels();
     const payload = req.body || {};
     let baseSlug = sanitizeSlug(payload.slug || payload.name || 'nuevo-embudo') || 'embudo';
     let slug = baseSlug;
@@ -216,7 +298,7 @@ app.post('/api/funnels', requireAdmin, (req, res) => {
     });
 
     funnels.unshift(newFunnel);
-    writeFunnels(funnels);
+    await writeFunnels(funnels);
     res.status(201).json(newFunnel);
   } catch (err) {
     res.status(500).json({ error: 'Error al crear embudo', details: err.message });
@@ -224,9 +306,9 @@ app.post('/api/funnels', requireAdmin, (req, res) => {
 });
 
 // Update funnel (admin)
-app.put('/api/funnels/:id', requireAdmin, (req, res) => {
+app.put('/api/funnels/:id', requireAdmin, async (req, res) => {
   try {
-    const funnels = readFunnels();
+    const funnels = await readFunnels();
     const idx = funnels.findIndex((f) => f.id === req.params.id);
     if (idx === -1) {
       return res.status(404).json({ error: 'Embudo no encontrado' });
@@ -251,7 +333,7 @@ app.put('/api/funnels/:id', requireAdmin, (req, res) => {
     };
 
     funnels[idx] = updated;
-    writeFunnels(funnels);
+    await writeFunnels(funnels);
     res.json(updated);
   } catch (err) {
     res.status(500).json({ error: 'Error al actualizar embudo', details: err.message });
@@ -259,14 +341,14 @@ app.put('/api/funnels/:id', requireAdmin, (req, res) => {
 });
 
 // Delete funnel (admin)
-app.delete('/api/funnels/:id', requireAdmin, (req, res) => {
+app.delete('/api/funnels/:id', requireAdmin, async (req, res) => {
   try {
-    const funnels = readFunnels();
+    const funnels = await readFunnels();
     const filtered = funnels.filter((f) => f.id !== req.params.id);
     if (filtered.length === funnels.length) {
       return res.status(404).json({ error: 'Embudo no encontrado' });
     }
-    writeFunnels(filtered);
+    await writeFunnels(filtered);
     res.json({ ok: true });
   } catch (err) {
     res.status(500).json({ error: 'Error al eliminar embudo', details: err.message });
@@ -274,10 +356,10 @@ app.delete('/api/funnels/:id', requireAdmin, (req, res) => {
 });
 
 // Track funnel conversion events
-app.post('/api/funnels/:id/track', (req, res) => {
+app.post('/api/funnels/:id/track', async (req, res) => {
   try {
     const { event } = req.body || {};
-    const funnels = readFunnels();
+    const funnels = await readFunnels();
     const idx = funnels.findIndex((f) => f.id === req.params.id);
     if (idx === -1) {
       return res.status(404).json({ error: 'Embudo no encontrado' });
@@ -287,7 +369,7 @@ app.post('/api/funnels/:id/track', (req, res) => {
     if (event === 'buy_click') stats.buyClicks += 1;
     if (event === 'proof_click') stats.proofClicks += 1;
     funnels[idx].stats = stats;
-    writeFunnels(funnels);
+    await writeFunnels(funnels);
     res.json(stats);
   } catch (err) {
     res.status(500).json({ error: 'Error al registrar evento', details: err.message });
@@ -295,17 +377,17 @@ app.post('/api/funnels/:id/track', (req, res) => {
 });
 
 // Orders / Leads endpoints (POST is public from funnel checkout; GET/PATCH/DELETE are admin)
-app.get('/api/orders', requireAdmin, (req, res) => {
+app.get('/api/orders', requireAdmin, async (req, res) => {
   try {
-    res.json(readOrders());
+    res.json(await readOrders());
   } catch (err) {
     res.status(500).json({ error: 'Error al leer pedidos', details: err.message });
   }
 });
 
-app.post('/api/orders', (req, res) => {
+app.post('/api/orders', async (req, res) => {
   try {
-    const orders = readOrders();
+    const orders = await readOrders();
     const body = req.body || {};
     const newOrder = {
       id: `ord_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
@@ -323,30 +405,30 @@ app.post('/api/orders', (req, res) => {
       createdAt: new Date().toISOString(),
     };
     orders.unshift(newOrder);
-    writeOrders(orders);
+    await writeOrders(orders);
     res.status(201).json(newOrder);
   } catch (err) {
     res.status(500).json({ error: 'Error al guardar pedido', details: err.message });
   }
 });
 
-app.patch('/api/orders/:id', requireAdmin, (req, res) => {
+app.patch('/api/orders/:id', requireAdmin, async (req, res) => {
   try {
-    const orders = readOrders();
+    const orders = await readOrders();
     const idx = orders.findIndex((o) => o.id === req.params.id);
     if (idx === -1) return res.status(404).json({ error: 'Pedido no encontrado' });
     orders[idx] = { ...orders[idx], status: req.body?.status || orders[idx].status };
-    writeOrders(orders);
+    await writeOrders(orders);
     res.json(orders[idx]);
   } catch (err) {
     res.status(500).json({ error: 'Error al actualizar pedido', details: err.message });
   }
 });
 
-app.delete('/api/orders/:id', requireAdmin, (req, res) => {
+app.delete('/api/orders/:id', requireAdmin, async (req, res) => {
   try {
-    const orders = readOrders();
-    writeOrders(orders.filter((o) => o.id !== req.params.id));
+    const orders = await readOrders();
+    await writeOrders(orders.filter((o) => o.id !== req.params.id));
     res.json({ ok: true });
   } catch (err) {
     res.status(500).json({ error: 'Error al eliminar pedido', details: err.message });
@@ -354,10 +436,10 @@ app.delete('/api/orders/:id', requireAdmin, (req, res) => {
 });
 
 // Remarketing: list unique captured customer emails (admin, respecting consent & unsubscribe)
-app.get('/api/remarketing/emails', requireAdmin, (req, res) => {
+app.get('/api/remarketing/emails', requireAdmin, async (req, res) => {
   try {
-    const orders = readOrders();
-    const unsubSet = new Set(readUnsubscribed().map((e) => String(e).toLowerCase()));
+    const orders = await readOrders();
+    const unsubSet = new Set((await readUnsubscribed()).map((e) => String(e).toLowerCase()));
     const map = new Map();
     for (const ord of orders) {
       if (ord.emailConsent === false) continue;
@@ -384,14 +466,14 @@ app.get('/api/remarketing/emails', requireAdmin, (req, res) => {
 });
 
 // Public One-Click Unsubscribe endpoint (Required by Google/Gmail Bulk Sender Guidelines)
-app.all('/api/remarketing/unsubscribe', (req, res) => {
+app.all('/api/remarketing/unsubscribe', async (req, res) => {
   try {
     const email = String(req.query.email || req.body?.email || '').trim().toLowerCase();
     if (email && email.includes('@')) {
-      const list = readUnsubscribed();
+      const list = await readUnsubscribed();
       if (!list.includes(email)) {
         list.push(email);
-        writeUnsubscribed(list);
+        await writeUnsubscribed(list);
       }
     }
     if (req.method === 'POST') {
@@ -404,12 +486,12 @@ app.all('/api/remarketing/unsubscribe', (req, res) => {
 });
 
 // Remarketing SMTP config (admin)
-app.get('/api/remarketing/smtp', requireAdmin, (req, res) => {
+app.get('/api/remarketing/smtp', requireAdmin, async (req, res) => {
   try {
-    if (!fs.existsSync(SMTP_FILE)) {
+    const cfg = await readSmtp();
+    if (!cfg) {
       return res.json({ configured: false, host: 'smtp.gmail.com', port: 465, user: '', fromName: 'Ofertas Exclusivas' });
     }
-    const cfg = JSON.parse(fs.readFileSync(SMTP_FILE, 'utf-8'));
     res.json({
       configured: Boolean(cfg.user && cfg.pass),
       host: cfg.host || 'smtp.gmail.com',
@@ -422,13 +504,10 @@ app.get('/api/remarketing/smtp', requireAdmin, (req, res) => {
   }
 });
 
-app.post('/api/remarketing/smtp', requireAdmin, (req, res) => {
+app.post('/api/remarketing/smtp', requireAdmin, async (req, res) => {
   try {
     const { host = 'smtp.gmail.com', port = 465, user = '', pass = '', fromName = 'Ofertas Exclusivas' } = req.body || {};
-    let existing = {};
-    if (fs.existsSync(SMTP_FILE)) {
-      existing = JSON.parse(fs.readFileSync(SMTP_FILE, 'utf-8'));
-    }
+    const existing = (await readSmtp()) || {};
     const next = {
       host: String(host).trim(),
       port: Number(port) || 465,
@@ -436,8 +515,7 @@ app.post('/api/remarketing/smtp', requireAdmin, (req, res) => {
       pass: pass ? String(pass) : existing.pass || '',
       fromName: String(fromName).trim(),
     };
-    ensureDataFile();
-    fs.writeFileSync(SMTP_FILE, JSON.stringify(next, null, 2), 'utf-8');
+    await writeSmtp(next);
     res.json({ ok: true, configured: Boolean(next.user && next.pass) });
   } catch (err) {
     res.status(500).json({ error: 'Error al guardar SMTP', details: err.message });
@@ -448,7 +526,7 @@ app.post('/api/remarketing/smtp', requireAdmin, (req, res) => {
 app.post('/api/remarketing/send', requireAdmin, async (req, res) => {
   try {
     const { emails = [], subject = '', message = '', funnelUrl = '' } = req.body || {};
-    const unsubSet = new Set(readUnsubscribed().map((e) => String(e).toLowerCase()));
+    const unsubSet = new Set((await readUnsubscribed()).map((e) => String(e).toLowerCase()));
     const validEmails = emails
       .map((e) => String(e || '').trim().toLowerCase())
       .filter((e) => e.includes('@') && !unsubSet.has(e));
@@ -458,12 +536,9 @@ app.post('/api/remarketing/send', requireAdmin, async (req, res) => {
     if (!subject.trim() || !message.trim()) {
       return res.status(400).json({ error: 'El asunto y el mensaje son obligatorios.' });
     }
-    if (!fs.existsSync(SMTP_FILE)) {
+    const cfg = await readSmtp();
+    if (!cfg || !cfg.user || !cfg.pass) {
       return res.status(400).json({ error: 'Configura primero tu correo SMTP (ej. Gmail + Contraseña de aplicación) para enviar directo.' });
-    }
-    const cfg = JSON.parse(fs.readFileSync(SMTP_FILE, 'utf-8'));
-    if (!cfg.user || !cfg.pass) {
-      return res.status(400).json({ error: 'Falta usuario o contraseña SMTP.' });
     }
 
     const transporter = nodemailer.createTransport({
@@ -940,22 +1015,23 @@ if (fs.existsSync(distDir)) {
     const indexPath = path.join(distDir, 'index.html');
     const match = req.path.match(/^\/f\/([^/]+)\/?$/);
     if (match) {
-      try {
-        const slug = decodeURIComponent(match[1]);
-        const funnels = readFunnels();
-        const funnel = funnels.find((f) => f.slug === slug);
-        if (funnel) {
-          let html = fs.readFileSync(indexPath, 'utf-8');
-          const esc = (s) =>
-            String(s || '')
-              .replace(/&/g, '&amp;')
-              .replace(/"/g, '&quot;')
-              .replace(/</g, '&lt;')
-              .replace(/>/g, '&gt;');
-          const ogTitle = esc(funnel.hero?.headline || funnel.name || 'Oferta Especial');
-          const ogDesc = esc(funnel.hero?.subheadline || 'Aprovecha esta oferta limitada con pago rápido por Yape.');
-          const ogImage = esc(funnel.hero?.imageUrl || '');
-          const ogTags = `
+      (async () => {
+        try {
+          const slug = decodeURIComponent(match[1]);
+          const funnels = await readFunnels();
+          const funnel = funnels.find((f) => f.slug === slug);
+          if (funnel) {
+            let html = fs.readFileSync(indexPath, 'utf-8');
+            const esc = (s) =>
+              String(s || '')
+                .replace(/&/g, '&amp;')
+                .replace(/"/g, '&quot;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;');
+            const ogTitle = esc(funnel.hero?.headline || funnel.name || 'Oferta Especial');
+            const ogDesc = esc(funnel.hero?.subheadline || 'Aprovecha esta oferta limitada con pago rápido por Yape.');
+            const ogImage = esc(funnel.hero?.imageUrl || '');
+            const ogTags = `
     <meta property="og:type" content="website" />
     <meta property="og:title" content="${ogTitle}" />
     <meta property="og:description" content="${ogDesc}" />
@@ -964,14 +1040,17 @@ if (fs.existsSync(distDir)) {
     <meta name="twitter:title" content="${ogTitle}" />
     <meta name="twitter:description" content="${ogDesc}" />
     ${ogImage ? `<meta name="twitter:image" content="${ogImage}" />` : ''}`;
-          html = html
-            .replace(/<title>.*?<\/title>/, `<title>${ogTitle}</title>`)
-            .replace('</head>', `${ogTags}\n  </head>`);
-          return res.send(html);
+            html = html
+              .replace(/<title>.*?<\/title>/, `<title>${ogTitle}</title>`)
+              .replace('</head>', `${ogTags}\n  </head>`);
+            return res.send(html);
+          }
+        } catch {
+          // Fallback to static index.html
         }
-      } catch {
-        // Fallback to static index.html
-      }
+        res.sendFile(indexPath, { dotfiles: 'allow' });
+      })();
+      return;
     }
     res.sendFile(indexPath, { dotfiles: 'allow' });
   });
