@@ -216,6 +216,29 @@ function sanitizeSlug(slug) {
 }
 
 // Auth endpoints (password-only admin login)
+app.get('/api/keepalive', async (req, res) => {
+  try {
+    if (HAS_SUPABASE) {
+      const r = await fetch(`${SUPABASE_URL}/rest/v1/funnelpro_store?select=key&limit=1`, {
+        headers: {
+          apikey: SUPABASE_KEY,
+          Authorization: `Bearer ${SUPABASE_KEY}`,
+        },
+      });
+      return res.json({
+        ok: r.ok,
+        supabase: true,
+        status: r.status,
+        timestamp: new Date().toISOString(),
+      });
+    }
+    await readFunnels();
+    res.json({ ok: true, supabase: false, timestamp: new Date().toISOString() });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
 app.get('/api/auth/status', (req, res) => {
   res.json({ authenticated: isAdminAuthenticated(req) });
 });
