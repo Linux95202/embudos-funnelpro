@@ -862,13 +862,12 @@ export default function FunnelEditor() {
             {activeTab === 'yape' && (
               <div className="space-y-5">
                 <SectionTitle title="Modo de Cobro del Botón Comprar" />
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {[
                     { id: 'yape', title: '🟣 Solo Yape', desc: 'QR + captura WhatsApp' },
                     { id: 'hotmart', title: '🔥 Solo Hotmart', desc: 'Redirige directo al checkout' },
-                    { id: 'both', title: '⚡ Yape + Hotmart', desc: 'El cliente elige en el modal' },
                   ].map((m) => {
-                    const currentMode = funnel.payment?.mode || 'yape';
+                    const currentMode = funnel.payment?.mode === 'hotmart' ? 'hotmart' : 'yape';
                     const active = currentMode === m.id;
                     return (
                       <button
@@ -888,7 +887,7 @@ export default function FunnelEditor() {
                   })}
                 </div>
 
-                {(funnel.payment?.mode === 'hotmart' || funnel.payment?.mode === 'both') && (
+                {funnel.payment?.mode === 'hotmart' && (
                   <div className="bg-orange-50/80 border border-orange-200 rounded-2xl p-4 space-y-3">
                     <div className="flex items-center gap-2 text-xs font-black text-orange-900">
                       <img src="/logos/hotmart.png" alt="Hotmart" className="w-5 h-5 rounded" />

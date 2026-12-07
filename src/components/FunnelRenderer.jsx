@@ -98,7 +98,7 @@ export default function FunnelRenderer({ funnel, isPreview = false, onTrack }) {
   const safeIndex = activeMediaIndex < mediaItems.length ? activeMediaIndex : 0;
   const activeMedia = mediaItems[safeIndex] || null;
 
-  const paymentMode = funnel?.payment?.mode || 'yape';
+  const paymentMode = funnel?.payment?.mode === 'hotmart' ? 'hotmart' : 'yape';
   const activeHotmartUrl = (selectedOffer?.hotmartUrl || funnel?.payment?.hotmartUrl || '').trim();
 
   const handleOpenBuy = () => {
@@ -426,11 +426,6 @@ export default function FunnelRenderer({ funnel, isPreview = false, onTrack }) {
             >
               {paymentMode === 'hotmart' ? (
                 <img src="/logos/hotmart.png" alt="Hotmart" className="w-7 h-7 rounded-lg object-cover bg-white shadow-sm" />
-              ) : paymentMode === 'both' ? (
-                <div className="flex items-center -space-x-1.5">
-                  <img src="/logos/yape.png" alt="Yape" className="w-7 h-7 rounded-lg object-cover bg-white shadow-sm ring-1 ring-white" />
-                  <img src="/logos/hotmart.png" alt="Hotmart" className="w-7 h-7 rounded-lg object-cover bg-white shadow-sm ring-1 ring-white" />
-                </div>
               ) : (
                 <img src="/logos/yape.png" alt="Yape" className="w-7 h-7 rounded-lg object-cover bg-white shadow-sm" />
               )}
@@ -446,7 +441,7 @@ export default function FunnelRenderer({ funnel, isPreview = false, onTrack }) {
                 {cta.buyButtonSubtext}
               </p>
             )}
-            {(paymentMode === 'hotmart' || paymentMode === 'both') && (
+            {paymentMode === 'hotmart' && (
               <div className="bg-orange-50/80 border border-orange-200/80 rounded-xl px-3 py-2 text-center space-y-1">
                 <div className="flex items-center justify-center gap-1.5 flex-wrap text-[10px] font-black text-slate-700">
                   <span className="px-2 py-0.5 rounded bg-white border border-slate-200">VISA</span>

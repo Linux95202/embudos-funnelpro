@@ -22,8 +22,8 @@ export default function YapeCheckoutModal({
   const amount = selectedOffer ? selectedOffer.price : pricing?.offerPrice || 0;
   const offerTitle = selectedOffer ? selectedOffer.title : funnel.name;
   const hotmartUrl = (selectedOffer?.hotmartUrl || payment?.hotmartUrl || '').trim();
-  const showMethodTabs = payment?.mode === 'both' && Boolean(hotmartUrl);
-  const currentTab = showMethodTabs ? activeMethod : payment?.mode === 'hotmart' ? 'hotmart' : 'yape';
+  const showMethodTabs = false;
+  const currentTab = payment?.mode === 'hotmart' ? 'hotmart' : 'yape';
 
   const cleanNumber = (payment?.yapeNumber || '').replace(/\s+/g, '');
 

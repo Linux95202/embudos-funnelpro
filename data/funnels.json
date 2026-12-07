@@ -5,7 +5,7 @@
     "slug": "mega-pack-25000-amigurumis",
     "status": "published",
     "createdAt": "2026-12-01T21:53:42.494Z",
-    "updatedAt": "2026-12-02T00:25:46.589Z",
+    "updatedAt": "2026-12-07T22:55:36.860Z",
     "theme": {
       "primaryColor": "#DB2777",
       "ctaColor": "#0D9488",
@@ -91,7 +91,8 @@
           "enabled": false,
           "detail": "987 654 321 — Carlos Mendoza"
         }
-      ]
+      ],
+      "mode": "both"
     },
     "content": {
       "benefits": [
@@ -160,8 +161,8 @@
       "tiktokPixelId": ""
     },
     "stats": {
-      "views": 39,
-      "buyClicks": 14,
+      "views": 43,
+      "buyClicks": 15,
       "proofClicks": 0
     }
   },
