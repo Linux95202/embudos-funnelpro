@@ -458,58 +458,14 @@ export default function YapeCheckoutModal({
                     <p className="text-[11px] text-slate-600">{autoOrder.offerTitle}</p>
                   </div>
 
-                  {/* Yape / Plin Switcher */}
-                  <div className="grid grid-cols-2 gap-2 bg-slate-100 p-1 rounded-2xl">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setAutoChannel('yape');
-                        if (!isPreview && autoOrder?.orderCode) {
-                          fetch(`/api/autopay/order/${encodeURIComponent(autoOrder.orderCode)}`, {
-                            method: 'PATCH',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({ channel: 'yape' }),
-                          }).catch(() => {});
-                        }
-                      }}
-                      className={`py-2 px-3 rounded-xl text-xs font-black transition cursor-pointer ${
-                        autoChannel === 'yape'
-                          ? 'bg-[#742384] text-white shadow'
-                          : 'text-slate-600 hover:text-slate-900'
-                      }`}
-                    >
-                      🟣 Pagar con Yape
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setAutoChannel('plin');
-                        if (!isPreview && autoOrder?.orderCode) {
-                          fetch(`/api/autopay/order/${encodeURIComponent(autoOrder.orderCode)}`, {
-                            method: 'PATCH',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({ channel: 'plin' }),
-                          }).catch(() => {});
-                        }
-                      }}
-                      className={`py-2 px-3 rounded-xl text-xs font-black transition cursor-pointer ${
-                        autoChannel === 'plin'
-                          ? 'bg-teal-600 text-white shadow'
-                          : 'text-slate-600 hover:text-slate-900'
-                      }`}
-                    >
-                      💠 Pagar con Plin
-                    </button>
-                  </div>
-
-                  {/* Exact Amount with Cents + Explanation */}
-                  <div className="bg-amber-50 border-2 border-amber-300 rounded-2xl p-3.5 space-y-2">
+                  {/* Exact Amount with Cents in Bright Fluorescent Red (Same QR works for Yape & Plin) */}
+                  <div className="bg-gradient-to-r from-[#FF0844] via-[#FF1E38] to-[#FF3B30] border-2 border-[#FF8599] rounded-2xl p-4 space-y-2 text-white shadow-[0_0_24px_rgba(255,20,60,0.45)]">
                     <div className="flex items-center justify-between gap-2">
                       <div>
-                        <p className="text-[11px] font-bold text-amber-900 uppercase">
-                          Monto exacto a {autoChannel === 'plin' ? 'plinear' : 'yapear'}:
+                        <p className="text-[11px] font-black text-amber-200 uppercase tracking-wider">
+                          🚨 MONTO EXACTO A PAGAR (YAPE / PLIN):
                         </p>
-                        <p className="text-2xl font-black text-slate-900 tabular-nums">
+                        <p className="text-3xl font-black text-white tabular-nums drop-shadow-sm">
                           {currency} {autoOrder.exactAmount.toFixed(2)}
                         </p>
                       </div>
@@ -520,44 +476,35 @@ export default function YapeCheckoutModal({
                           setCopiedAmount(true);
                           setTimeout(() => setCopiedAmount(false), 2000);
                         }}
-                        className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-black cursor-pointer"
+                        className="px-3.5 py-2 rounded-xl bg-white hover:bg-rose-50 text-[#FF0844] text-xs font-black shadow cursor-pointer shrink-0"
                       >
                         {copiedAmount ? '¡Copiado!' : 'Copiar monto'}
                       </button>
                     </div>
-                    <p className="text-[11px] text-amber-900 leading-snug font-semibold">
+                    <p className="text-[11px] text-white/95 leading-snug font-semibold bg-black/15 rounded-xl px-3 py-2">
                       💡 Los <strong>{currency} {autoOrder.cents.toFixed(2)}</strong> adicionales son únicamente para la <strong>verificación y entrega en automático</strong> de tu producto <strong>“{autoOrder.productName}”</strong>.
                     </p>
                   </div>
 
-                  {/* QR + Number for Yape or Plin */}
+                  {/* Shared QR + Number for Yape & Plin */}
                   {(() => {
-                    const chNum =
-                      autoChannel === 'plin'
-                        ? payment?.plinNumber || payment?.yapeNumber || ''
-                        : payment?.yapeNumber || '';
-                    const chName =
-                      autoChannel === 'plin'
-                        ? payment?.plinName || payment?.yapeName || ''
-                        : payment?.yapeName || '';
-                    const chQr =
-                      autoChannel === 'plin'
-                        ? payment?.plinQrUrl || payment?.yapeQrUrl || ''
-                        : payment?.yapeQrUrl || '';
+                    const chNum = payment?.yapeNumber || payment?.plinNumber || '';
+                    const chName = payment?.yapeName || payment?.plinName || '';
+                    const chQr = payment?.yapeQrUrl || payment?.plinQrUrl || '';
                     const cleanChNum = chNum.replace(/\s+/g, '');
                     return (
                       <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3 space-y-2.5 text-center">
                         {chQr && (
                           <img
                             src={chQr}
-                            alt={`QR ${autoChannel.toUpperCase()}`}
+                            alt="QR Yape / Plin"
                             className="w-36 h-36 object-contain mx-auto rounded-lg bg-white p-1.5 border border-slate-200"
                           />
                         )}
                         <div className="flex items-center justify-between bg-white rounded-xl px-3 py-2 border border-slate-200 text-left">
                           <div>
                             <p className="text-[10px] text-slate-500 font-semibold">
-                              Número {autoChannel.toUpperCase()} • {chName}
+                              Yape / Plin • {chName}
                             </p>
                             <p className="text-sm font-black text-slate-900">{chNum}</p>
                           </div>
