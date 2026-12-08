@@ -24,6 +24,7 @@ export default function YapeCheckoutModal({
   const [autoDeliveryUrl, setAutoDeliveryUrl] = useState('');
   const [autoChecking, setAutoChecking] = useState(false);
   const [autoNotice, setAutoNotice] = useState('');
+  const [pollCount, setPollCount] = useState(0);
 
   const isValidGmail = (val) => /^[^\s@]+@gmail\.com$/i.test(String(val || '').trim());
   const gmailOk = isValidGmail(customerEmail);
@@ -40,6 +41,7 @@ export default function YapeCheckoutModal({
 
     setAutoVerified(false);
     setAutoNotice('');
+    setPollCount(0);
     setAutoDeliveryUrl(funnel?.payment?.autoDeliveryUrl || '');
 
     if (isPreview) {
@@ -111,18 +113,23 @@ export default function YapeCheckoutModal({
   const onProofClickRef = useRef(onProofClick);
   onProofClickRef.current = onProofClick;
 
-  // Auto-verification polling every 4 seconds (does NOT reset on timer ticks)
+  // Auto-verification polling every 4s + instant check when user returns from Yape/Plin app
   useEffect(() => {
     if (!isOpen || !isAutoMode || !autoOrder?.orderCode || isPreview || autoVerified) {
       return;
     }
 
-    const checkStatus = async () => {
-      if (autoOrder.expiresAt && Date.now() > autoOrder.expiresAt) return;
+    let inFlight = false;
+    const checkStatus = async (forceFinal = false) => {
+      if (inFlight) return;
+      if (!forceFinal && autoOrder.expiresAt && Date.now() > autoOrder.expiresAt + 10000) return;
+      inFlight = true;
       try {
-        const res = await fetch(`/api/autopay/status/${encodeURIComponent(autoOrder.orderCode)}`, {
-          cache: 'no-store',
-        });
+        setPollCount((c) => c + 1);
+        const res = await fetch(
+          `/api/autopay/status/${encodeURIComponent(autoOrder.orderCode)}?_t=${Date.now()}`,
+          { cache: 'no-store' }
+        );
         if (!res.ok) return;
         const data = await res.json();
         if (data.status === 'ACCEPTED' && data.verified === true) {
@@ -133,11 +140,26 @@ export default function YapeCheckoutModal({
         }
       } catch {
         // Ignore transient poll errors
+      } finally {
+        inFlight = false;
       }
     };
 
-    const poll = setInterval(checkStatus, 4000);
-    return () => clearInterval(poll);
+    const handleResume = () => {
+      if (document.visibilityState === 'visible') {
+        checkStatus(true);
+      }
+    };
+
+    const poll = setInterval(() => checkStatus(false), 4000);
+    window.addEventListener('focus', handleResume);
+    document.addEventListener('visibilitychange', handleResume);
+
+    return () => {
+      clearInterval(poll);
+      window.removeEventListener('focus', handleResume);
+      document.removeEventListener('visibilitychange', handleResume);
+    };
   }, [isOpen, isAutoMode, autoOrder?.orderCode, autoOrder?.expiresAt, isPreview, autoVerified]);
 
   const handleManualConfirm = async () => {
@@ -666,7 +688,10 @@ export default function YapeCheckoutModal({
                     <div className="space-y-2.5">
                       <div className="flex items-center justify-center gap-2 py-2 px-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold">
                         <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-ping" />
-                        <span>Esperando tu pago... Verificación automática cada 4s</span>
+                        <span>
+                          Buscando tu pago en automático...{' '}
+                          {pollCount > 0 ? `(revisión #${pollCount})` : ''}
+                        </span>
                       </div>
                       {autoNotice && (
                         <p className="text-[11px] font-bold text-amber-900 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 leading-snug">
