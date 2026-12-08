@@ -291,7 +291,7 @@ export default function YapeCheckoutModal({
       >
         {/* Payment Header */}
         <div
-          className="px-5 py-4 text-white flex items-center justify-between"
+          className="px-4 py-3 sm:px-5 sm:py-4 text-white flex items-center justify-between shrink-0"
           style={{
             background:
               currentTab === 'hotmart'
@@ -338,7 +338,7 @@ export default function YapeCheckoutModal({
         </div>
 
         {/* Body */}
-        <div className="p-5 overflow-y-auto space-y-4">
+        <div className="p-3.5 sm:p-5 overflow-y-auto space-y-3 sm:space-y-4">
           {/* Method Switcher (when mode === 'both') */}
           {showMethodTabs && (
             <div className="grid grid-cols-2 gap-2 bg-slate-100 p-1 rounded-2xl">
@@ -518,46 +518,42 @@ export default function YapeCheckoutModal({
                 </div>
               ) : (
                 <>
-                  {/* 5-Minute Timer + Unique Order Code */}
-                  <div className="flex items-center justify-between bg-slate-900 text-white rounded-2xl px-4 py-3">
-                    <div>
-                      <p className="text-[10px] uppercase tracking-wider text-slate-300 font-bold">
-                        N° de Pedido Único
-                      </p>
-                      <p className="text-base font-mono font-black tracking-wide text-amber-300">
-                        {autoOrder.orderCode}
-                      </p>
+                  {/* 5-Minute Timer + Unique Order Code + Product Name (Compact Mobile Layout) */}
+                  <div className="bg-slate-900 text-white rounded-2xl px-3.5 py-2.5 space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <p className="text-[10px] uppercase tracking-wider text-slate-300 font-bold">
+                          Pedido Único
+                        </p>
+                        <p className="text-sm sm:text-base font-mono font-black tracking-wide text-amber-300">
+                          {autoOrder.orderCode}
+                        </p>
+                      </div>
+                      <div className="text-right">
+                        <p className="text-[10px] uppercase tracking-wider text-slate-300 font-bold flex items-center justify-end gap-1">
+                          <Clock className="w-3 h-3 text-amber-400" /> Tiempo límite
+                        </p>
+                        <p className="text-base sm:text-lg font-mono font-black tabular-nums text-white">
+                          {String(Math.floor(autoSecondsLeft / 60)).padStart(2, '0')}:
+                          {String(autoSecondsLeft % 60).padStart(2, '0')}
+                        </p>
+                      </div>
                     </div>
-                    <div className="text-right">
-                      <p className="text-[10px] uppercase tracking-wider text-slate-300 font-bold flex items-center justify-end gap-1">
-                        <Clock className="w-3 h-3 text-amber-400" /> Tiempo límite
-                      </p>
-                      <p className="text-lg font-mono font-black tabular-nums text-white">
-                        {String(Math.floor(autoSecondsLeft / 60)).padStart(2, '0')}:
-                        {String(autoSecondsLeft % 60).padStart(2, '0')}
-                      </p>
+                    <div className="border-t border-white/15 pt-1.5 flex items-center justify-between gap-2 text-[11px]">
+                      <span className="text-slate-300 truncate font-semibold">
+                        📦 {autoOrder.productName}
+                      </span>
                     </div>
                   </div>
 
-                  {/* Automatic Product Name */}
-                  <div className="bg-purple-50 border border-purple-200 rounded-2xl p-3 space-y-1">
-                    <p className="text-[10px] uppercase font-bold tracking-wider text-purple-700">
-                      Producto a recibir en automático
-                    </p>
-                    <p className="text-xs font-extrabold text-slate-900 leading-snug">
-                      {autoOrder.productName}
-                    </p>
-                    <p className="text-[11px] text-slate-600">{autoOrder.offerTitle}</p>
-                  </div>
-
-                  {/* Exact Amount with Cents in Bright Fluorescent Red (Same QR works for Yape & Plin) */}
-                  <div className="bg-gradient-to-r from-[#FF0844] via-[#FF1E38] to-[#FF3B30] border-2 border-[#FF8599] rounded-2xl p-4 space-y-2 text-white shadow-[0_0_24px_rgba(255,20,60,0.45)]">
+                  {/* Exact Amount with Cents in Bright Fluorescent Red (Mobile Optimized) */}
+                  <div className="bg-gradient-to-r from-[#FF0844] via-[#FF1E38] to-[#FF3B30] border-2 border-[#FF8599] rounded-2xl p-3 sm:p-3.5 space-y-1.5 text-white shadow-[0_0_20px_rgba(255,20,60,0.45)]">
                     <div className="flex items-center justify-between gap-2">
                       <div>
-                        <p className="text-[11px] font-black text-amber-200 uppercase tracking-wider">
-                          🚨 MONTO EXACTO A PAGAR (YAPE / PLIN):
+                        <p className="text-[10px] sm:text-[11px] font-black text-amber-200 uppercase tracking-wider">
+                          🚨 MONTO EXACTO (YAPE / PLIN):
                         </p>
-                        <p className="text-3xl font-black text-white tabular-nums drop-shadow-sm">
+                        <p className="text-2xl sm:text-3xl font-black text-white tabular-nums drop-shadow-sm leading-none mt-0.5">
                           {currency} {autoOrder.exactAmount.toFixed(2)}
                         </p>
                       </div>
@@ -568,120 +564,76 @@ export default function YapeCheckoutModal({
                           setCopiedAmount(true);
                           setTimeout(() => setCopiedAmount(false), 2000);
                         }}
-                        className="px-3.5 py-2 rounded-xl bg-white hover:bg-rose-50 text-[#FF0844] text-xs font-black shadow cursor-pointer shrink-0"
+                        className="px-3 py-2 rounded-xl bg-white hover:bg-rose-50 text-[#FF0844] text-xs font-black shadow cursor-pointer shrink-0"
                       >
                         {copiedAmount ? '¡Copiado!' : 'Copiar monto'}
                       </button>
                     </div>
-                    <p className="text-[11px] text-white/95 leading-snug font-semibold bg-black/15 rounded-xl px-3 py-2">
-                      💡 Los <strong>{currency} {autoOrder.cents.toFixed(2)}</strong> adicionales son únicamente para la <strong>verificación y entrega en automático</strong> de tu producto <strong>“{autoOrder.productName}”</strong>.
+                    <p className="text-[10px] sm:text-[11px] text-white/95 leading-snug font-semibold bg-black/15 rounded-xl px-2.5 py-1.5">
+                      💡 Los <strong>{currency} {autoOrder.cents.toFixed(2)}</strong> extras son para verificar y entregar tu producto en automático.
                     </p>
                   </div>
 
-                  {/* QR-Only Display (NO phone number shown in AutoPay) + Fluorescent Download QR + 2-Step Visual Guide */}
+                  {/* QR-Only Display + Fluorescent Download QR + Compact 2-Step Visual Guide */}
                   {(() => {
                     const chName = payment?.yapeName || payment?.plinName || '';
                     const chQr = payment?.yapeQrUrl || payment?.plinQrUrl || '';
                     return (
-                      <div className="space-y-3">
-                        <div className="bg-slate-50 border-2 border-purple-200 rounded-2xl p-3.5 text-center space-y-3">
-                          {chQr ? (
-                            <div className="inline-block bg-white p-2 rounded-2xl border border-slate-200 shadow-sm">
-                              <img
-                                src={chQr}
-                                alt="QR Yape / Plin"
-                                className="w-40 h-40 object-contain mx-auto rounded-lg"
-                              />
+                      <div className="space-y-2.5">
+                        <div className="bg-slate-50 border border-purple-200 rounded-2xl p-3 text-center space-y-2">
+                          <div className="flex items-center justify-center gap-3">
+                            {chQr ? (
+                              <div className="bg-white p-1.5 rounded-xl border border-slate-200 shadow-sm shrink-0">
+                                <img
+                                  src={chQr}
+                                  alt="QR Yape / Plin"
+                                  className="w-28 h-28 sm:w-36 sm:h-36 object-contain rounded-lg"
+                                />
+                              </div>
+                            ) : (
+                              <div className="w-28 h-28 bg-slate-200 rounded-xl flex items-center justify-center text-xs text-slate-500">
+                                Sin QR
+                              </div>
+                            )}
+                            <div className="text-left space-y-1.5 flex-1 min-w-0">
+                              {chName && (
+                                <p className="text-[11px] font-bold text-slate-600 leading-tight">
+                                  Titular:<br />
+                                  <span className="text-slate-900 font-black text-xs">{chName}</span>
+                                </p>
+                              )}
+                              {chQr && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleDownloadQr(chQr)}
+                                  className="w-full py-2.5 px-3 rounded-xl bg-gradient-to-r from-[#00F5A0] via-[#00E5B8] to-[#00D9F5] hover:brightness-105 text-slate-950 font-black text-xs shadow-[0_0_18px_rgba(0,229,184,0.55)] border border-white flex items-center justify-center gap-1.5 transition active:scale-[0.98] cursor-pointer"
+                                >
+                                  <Download className="w-4 h-4 stroke-[2.5] shrink-0" />
+                                  <span>DESCARGAR QR</span>
+                                </button>
+                              )}
                             </div>
-                          ) : (
-                            <div className="w-40 h-40 mx-auto bg-slate-200 rounded-xl flex items-center justify-center text-xs text-slate-500">
-                              Sin QR configurado
-                            </div>
-                          )}
-
-                          {chName && (
-                            <p className="text-xs font-bold text-slate-700">
-                              Titular verificado: <span className="text-slate-900 font-black">{chName}</span>
-                            </p>
-                          )}
-
-                          {/* Big Fluorescent Download QR Button */}
-                          {chQr && (
-                            <button
-                              type="button"
-                              onClick={() => handleDownloadQr(chQr)}
-                              className="w-full py-3.5 px-4 rounded-2xl bg-gradient-to-r from-[#00F5A0] via-[#00E5B8] to-[#00D9F5] hover:brightness-105 text-slate-950 font-black text-sm shadow-[0_0_24px_rgba(0,229,184,0.6)] border-2 border-white flex items-center justify-center gap-2 transition transform active:scale-[0.98] cursor-pointer"
-                            >
-                              <Download className="w-5 h-5 stroke-[2.5]" />
-                              <span>DESCARGAR QR A MI GALERÍA</span>
-                            </button>
-                          )}
+                          </div>
                         </div>
 
-                        {/* Fluorescent 2-Step Visual Instruction */}
-                        <div className="rounded-2xl p-3.5 bg-gradient-to-br from-[#9D00FF] via-[#742384] to-[#E100FF] text-white shadow-[0_0_20px_rgba(157,0,255,0.35)] border border-fuchsia-300/60 space-y-2.5">
-                          <p className="text-[11px] font-black uppercase tracking-wider text-amber-300 text-center">
-                            ⚡ ¿Cómo pagar en 2 pasos fáciles?
-                          </p>
-                          <div className="grid grid-cols-1 gap-2">
-                            <div className="flex items-center gap-2.5 bg-black/25 rounded-xl p-2.5 border border-white/15">
-                              <img src="/logos/step-download.png" alt="Paso 1" className="w-8 h-8 object-contain shrink-0" />
-                              <div className="text-xs leading-snug">
-                                <span className="font-black text-[#00F5A0]">1. Descarga el QR:</span>{' '}
-                                <span className="text-white/95">Toca el botón celeste de arriba para guardarlo en tu galería.</span>
-                              </div>
-                            </div>
-                            <div className="flex items-center gap-2.5 bg-black/25 rounded-xl p-2.5 border border-white/15">
-                              <img src="/logos/step-phone.png" alt="Paso 2" className="w-8 h-8 object-contain shrink-0" />
-                              <div className="text-xs leading-snug">
-                                <span className="font-black text-amber-300">2. Abre Yape / Plin:</span>{' '}
-                                <span className="text-white/95">Toca <strong>Escanear QR</strong>, súbelo desde tu galería e ingresa el <strong>monto exacto rojo</strong>.</span>
-                              </div>
-                            </div>
+                        {/* Compact Fluorescent 2-Step Visual Instruction */}
+                        <div className="rounded-2xl p-2.5 bg-gradient-to-r from-[#9D00FF] via-[#742384] to-[#E100FF] text-white shadow-md border border-fuchsia-300/60 space-y-1.5">
+                          <div className="flex items-center gap-2 bg-black/25 rounded-xl px-2.5 py-1.5">
+                            <img src="/logos/step-download.png" alt="Paso 1" className="w-6 h-6 object-contain shrink-0" />
+                            <p className="text-[11px] leading-tight">
+                              <strong className="text-[#00F5A0]">1. Descarga el QR</strong> a tu galería.
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-2 bg-black/25 rounded-xl px-2.5 py-1.5">
+                            <img src="/logos/step-phone.png" alt="Paso 2" className="w-6 h-6 object-contain shrink-0" />
+                            <p className="text-[11px] leading-tight">
+                              <strong className="text-amber-300">2. En Yape/Plin:</strong> toca <strong>Escanear QR → Subir de galería</strong> e ingresa el <strong>monto exacto</strong>.
+                            </p>
                           </div>
                         </div>
                       </div>
                     );
                   })()}
-
-                  {/* Mandatory Gmail Input for Auto Delivery & Remarketing */}
-                  <div className="bg-purple-50/70 border border-purple-200 rounded-xl p-2.5 space-y-1.5">
-                    <label className="block text-[11px] font-extrabold text-slate-800">
-                      Correo @gmail.com <span className="text-rose-600">* (Obligatorio para entrega)</span>
-                    </label>
-                    <div className="relative flex items-center">
-                      <img
-                        src="/logos/gmail.svg"
-                        alt=""
-                        className="w-4 h-4 absolute left-3.5 pointer-events-none opacity-80"
-                      />
-                      <input
-                        type="email"
-                        required
-                        value={customerEmail}
-                        onChange={(e) => {
-                          setCustomerEmail(e.target.value);
-                          setEmailError('');
-                        }}
-                        onBlur={() => {
-                          if (!isPreview && autoOrder?.orderCode && isValidGmail(customerEmail)) {
-                            fetch(`/api/autopay/order/${encodeURIComponent(autoOrder.orderCode)}`, {
-                              method: 'PATCH',
-                              headers: { 'Content-Type': 'application/json' },
-                              body: JSON.stringify({ customerEmail: customerEmail.trim(), emailConsent }),
-                            }).catch(() => {});
-                          }
-                        }}
-                        placeholder="tucorreo@gmail.com"
-                        className="w-full pl-10 pr-3.5 py-2 rounded-xl border border-purple-200 text-xs focus:outline-none focus:ring-2 focus:ring-[#742384] bg-white"
-                      />
-                    </div>
-                    {!gmailOk && customerEmail.trim().length > 0 && (
-                      <p className="text-[10px] font-bold text-rose-600">
-                        Debe terminar en @gmail.com para recibir tu entrega.
-                      </p>
-                    )}
-                  </div>
 
                   {/* Waiting / Ya pagué / Expired Status */}
                   {autoSecondsLeft > 0 ? (
