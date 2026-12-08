@@ -228,8 +228,8 @@ async function writeAutoPayConfig(cfg) {
 const VERIFICADOR_BASE_URL = (process.env.VERIFICADOR_BASE_URL || 'https://verificador-de-pago.vercel.app').replace(/\/+$/, '');
 
 // Binance-style HMAC-SHA256 signed request to verificador-de-pago.vercel.app (Server-side only)
-async function callVerificadorApi(method, pathStr, bodyObj = null) {
-  const cfg = await readAutoPayConfig();
+async function callVerificadorApi(method, pathStr, bodyObj = null, preloadedCfg = null) {
+  const cfg = preloadedCfg || (await readAutoPayConfig());
   if (!cfg.apiKey || !cfg.apiSecret) {
     return { skipped: true, reason: 'missing_credentials' };
   }
@@ -615,16 +615,24 @@ app.post('/api/autopay/create', async (req, res) => {
   try {
     const body = req.body || {};
     const funnelId = String(body.funnelId || '');
-    const funnels = await readFunnels();
+    const hasClientDetails = Boolean(body.productName && body.baseAmount !== undefined);
+
+    // Run DB reads in parallel to cut latency dramatically
+    const [orders, cfg, funnels] = await Promise.all([
+      readOrders(),
+      readAutoPayConfig(),
+      hasClientDetails ? Promise.resolve([]) : readFunnels(),
+    ]);
+
     const funnel = funnels.find((f) => f.id === funnelId);
     const productName = String(body.productName || funnel?.hero?.headline || funnel?.name || 'Producto Digital').trim();
     const offerTitle = String(body.offerTitle || funnel?.name || productName).trim();
-    const baseAmount = Number(body.baseAmount || funnel?.pricing?.offerPrice || 0);
+    const baseAmount = Number(body.baseAmount ?? funnel?.pricing?.offerPrice ?? 0);
     const currency = String(body.currency || funnel?.pricing?.currency || 'S/');
     const channel = body.channel === 'plin' ? 'plin' : 'yape';
     const customerEmail = String(body.customerEmail || '').trim().toLowerCase();
+    const deliveryUrl = String(body.autoDeliveryUrl || funnel?.payment?.autoDeliveryUrl || '');
 
-    const orders = await readOrders();
     const now = Date.now();
     // Collect active pending exact amounts within 5-minute window to avoid collisions
     const activeAmounts = new Set(
@@ -654,13 +662,18 @@ app.post('/api/autopay/create', async (req, res) => {
     let orderCode = `FP-${Math.floor(100000 + Math.random() * 900000)}`;
     let expiresAt = now + 5 * 60 * 1000;
 
-    // Call external verificador-de-pago.vercel.app if API Key & Secret are configured
-    const ext = await callVerificadorApi('POST', '/api/orders/create', {
-      amount: exactAmount,
-      currency: currency === '$' ? 'USD' : 'PEN',
-      customer_name: customerEmail || productName.slice(0, 60),
-      ttl_minutes: 5,
-    });
+    // Call external verificador-de-pago.vercel.app using preloaded config
+    const ext = await callVerificadorApi(
+      'POST',
+      '/api/orders/create',
+      {
+        amount: exactAmount,
+        currency: currency === '$' ? 'USD' : 'PEN',
+        customer_name: customerEmail || productName.slice(0, 60),
+        ttl_minutes: 5,
+      },
+      cfg
+    );
 
     if (!ext.skipped) {
       if (!ext.ok) {
@@ -699,7 +712,7 @@ app.post('/api/autopay/create', async (req, res) => {
       amount: exactAmount,
       currency,
       channel,
-      deliveryUrl: funnel?.payment?.autoDeliveryUrl || '',
+      deliveryUrl,
       status: 'pendiente_auto',
       expiresAt,
       createdAt: new Date(now).toISOString(),

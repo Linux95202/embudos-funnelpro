@@ -70,6 +70,7 @@ export default function YapeCheckoutModal({
           offerTitle: offerTitleVal,
           baseAmount: amountVal,
           currency: currVal,
+          autoDeliveryUrl: funnel?.payment?.autoDeliveryUrl || '',
           channel: ch,
           customerEmail: customerEmail.trim(),
           emailConsent,
@@ -464,8 +465,21 @@ export default function YapeCheckoutModal({
                   )}
                 </div>
               ) : autoLoading ? (
-                <div className="py-10 text-center text-xs font-bold text-slate-500">
-                  Generando código de pago único y monto con céntimos...
+                <div className="py-6 px-3 text-center space-y-4">
+                  <div className="w-12 h-12 rounded-full border-4 border-purple-200 border-t-[#742384] animate-spin mx-auto" />
+                  <div className="space-y-1">
+                    <p className="text-sm font-black text-slate-900">
+                      🔒 Preparando tu pago seguro...
+                    </p>
+                    <p className="text-xs text-slate-500">
+                      Reservando tu código único de pedido y QR de Yape / Plin
+                    </p>
+                  </div>
+                  <div className="bg-purple-50 border border-purple-200 rounded-2xl p-3 text-left space-y-1">
+                    <p className="text-[10px] font-bold uppercase text-purple-700">Producto seleccionado</p>
+                    <p className="text-xs font-extrabold text-slate-900 line-clamp-1">{hero?.headline || funnel.name}</p>
+                    <p className="text-xs font-bold text-[#742384]">Precio base: {currency} {amount}</p>
+                  </div>
                 </div>
               ) : !autoOrder ? (
                 <div className="py-6 text-center space-y-3">
