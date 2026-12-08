@@ -225,6 +225,44 @@ async function writeAutoPayConfig(cfg) {
   fs.writeFileSync(AUTOPAY_FILE, JSON.stringify(cfg, null, 2), 'utf-8');
 }
 
+const VERIFICADOR_BASE_URL = (process.env.VERIFICADOR_BASE_URL || 'https://verificador-de-pago.vercel.app').replace(/\/+$/, '');
+
+// Binance-style HMAC-SHA256 signed request to verificador-de-pago.vercel.app (Server-side only)
+async function callVerificadorApi(method, pathStr, bodyObj = null) {
+  const cfg = await readAutoPayConfig();
+  if (!cfg.apiKey || !cfg.apiSecret) {
+    return { skipped: true, reason: 'missing_credentials' };
+  }
+  const upperMethod = method.toUpperCase();
+  const bodyStr = bodyObj ? JSON.stringify(bodyObj) : '';
+  const timestamp = String(Date.now());
+  const payloadToSign = `${timestamp}${upperMethod}${pathStr}${bodyStr}`;
+  const signature = crypto.createHmac('sha256', cfg.apiSecret).update(payloadToSign).digest('hex');
+
+  const headers = {
+    'X-API-KEY': cfg.apiKey,
+    'X-TIMESTAMP': timestamp,
+    'X-SIGNATURE': signature,
+  };
+  if (bodyStr) {
+    headers['Content-Type'] = 'application/json';
+  }
+
+  const res = await fetch(`${VERIFICADOR_BASE_URL}${pathStr}`, {
+    method: upperMethod,
+    headers,
+    body: bodyStr || undefined,
+  });
+  const text = await res.text();
+  let data = {};
+  try {
+    data = text ? JSON.parse(text) : {};
+  } catch {
+    data = { raw: text };
+  }
+  return { ok: res.ok, status: res.status, data };
+}
+
 function sanitizeSlug(slug) {
   return String(slug || '')
     .toLowerCase()
@@ -572,7 +610,7 @@ app.post('/api/autopay/config', requireAdmin, async (req, res) => {
   }
 });
 
-// AutoPay: Create unique order code + 0.10-0.20 random cents + 5-min timer
+// AutoPay: Create unique order code + 0.01-0.20 random cents + 5-min timer + external verificador API
 app.post('/api/autopay/create', async (req, res) => {
   try {
     const body = req.body || {};
@@ -595,12 +633,11 @@ app.post('/api/autopay/create', async (req, res) => {
         .map((o) => Number(o.amount).toFixed(2))
     );
 
-    // Pick cents around 0.10 to 0.20 (e.g. 0.10 .. 0.20)
+    // Pick unique micro-commission from +0.01 to +0.20
     const candidates = [];
-    for (let c = 10; c <= 20; c++) {
+    for (let c = 1; c <= 20; c++) {
       candidates.push(c / 100);
     }
-    // Shuffle candidates
     for (let i = candidates.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
       [candidates[i], candidates[j]] = [candidates[j], candidates[i]];
@@ -613,13 +650,42 @@ app.post('/api/autopay/create', async (req, res) => {
       }
     }
 
-    const exactAmount = Number((baseAmount + chosenCents).toFixed(2));
-    const orderCode = `FP-${Math.floor(100000 + Math.random() * 900000)}`;
-    const expiresAt = now + 5 * 60 * 1000; // 5 minutes
+    let exactAmount = Number((baseAmount + chosenCents).toFixed(2));
+    let orderCode = `FP-${Math.floor(100000 + Math.random() * 900000)}`;
+    let expiresAt = now + 5 * 60 * 1000;
+
+    // Call external verificador-de-pago.vercel.app if API Key & Secret are configured
+    const ext = await callVerificadorApi('POST', '/api/orders/create', {
+      amount: exactAmount,
+      currency: currency === '$' ? 'USD' : 'PEN',
+      customer_name: customerEmail || productName.slice(0, 60),
+      ttl_minutes: 5,
+    });
+
+    if (!ext.skipped) {
+      if (!ext.ok) {
+        return res.status(502).json({
+          error: ext.data?.error || ext.data?.message || `Error del verificador (${ext.status})`,
+        });
+      }
+      const extOrder = ext.data?.order || ext.data || {};
+      if (extOrder.order_id || extOrder.id) {
+        orderCode = String(extOrder.order_id || extOrder.id);
+      }
+      if (extOrder.amount !== undefined && !Number.isNaN(Number(extOrder.amount))) {
+        exactAmount = Number(Number(extOrder.amount).toFixed(2));
+        chosenCents = Number((exactAmount - baseAmount).toFixed(2));
+      }
+      if (extOrder.expires_at) {
+        const parsedExp = new Date(extOrder.expires_at).getTime();
+        if (!Number.isNaN(parsedExp)) expiresAt = parsedExp;
+      }
+    }
 
     const newOrder = {
       id: `auto_${now}_${Math.random().toString(36).slice(2, 6)}`,
       orderCode,
+      order_id: orderCode,
       funnelId,
       funnelName: productName,
       slug: funnel?.slug || body.slug || '',
@@ -643,6 +709,7 @@ app.post('/api/autopay/create', async (req, res) => {
     await writeOrders(orders);
 
     res.status(201).json({
+      order_id: orderCode,
       orderCode,
       baseAmount,
       cents: chosenCents,
@@ -652,6 +719,7 @@ app.post('/api/autopay/create', async (req, res) => {
       productName,
       offerTitle,
       expiresAt,
+      expires_at: new Date(expiresAt).toISOString(),
     });
   } catch (err) {
     res.status(500).json({ error: 'Error al generar orden de pago automático', details: err.message });
@@ -680,24 +748,75 @@ app.patch('/api/autopay/order/:orderCode', async (req, res) => {
   }
 });
 
-// AutoPay: Poll payment verification status
-app.get('/api/autopay/status/:orderCode', async (req, res) => {
-  try {
-    const orders = await readOrders();
-    const ord = orders.find((o) => o.orderCode === req.params.orderCode);
-    if (!ord) return res.status(404).json({ error: 'Orden no encontrada' });
-    res.json({
+async function checkAndConfirmOrder(orderCode) {
+  const orders = await readOrders();
+  const idx = orders.findIndex((o) => o.orderCode === orderCode || o.order_id === orderCode);
+  if (idx === -1) return { notFound: true };
+
+  const ord = orders[idx];
+  const alreadyPaid = ord.status === 'pagado_auto' || ord.status === 'verificado' || ord.status === 'enviado';
+  if (alreadyPaid) {
+    return {
       orderCode: ord.orderCode,
-      status: ord.status,
-      verified: ord.status === 'pagado_auto' || ord.status === 'verificado' || ord.status === 'enviado',
+      status: 'ACCEPTED',
+      verified: true,
       exactAmount: ord.amount,
       currency: ord.currency,
       productName: ord.funnelName,
       deliveryUrl: ord.deliveryUrl || '',
       expiresAt: ord.expiresAt,
-    });
+    };
+  }
+
+  // Consult external verificador-de-pago.vercel.app/api/orders/{order_id}/confirm
+  const ext = await callVerificadorApi('POST', `/api/orders/${encodeURIComponent(ord.orderCode)}/confirm`);
+  let extStatus = 'PENDING';
+  let extVerified = false;
+  let extMessage = '';
+
+  if (!ext.skipped && ext.data) {
+    extStatus = String(ext.data.status || (ext.data.verified ? 'ACCEPTED' : 'PENDING')).toUpperCase();
+    extVerified = extStatus === 'ACCEPTED' && ext.data.verified === true;
+    extMessage = ext.data.message || ext.data.error || '';
+    if (extVerified) {
+      orders[idx].status = 'pagado_auto';
+      orders[idx].verifiedAt = new Date().toISOString();
+      await writeOrders(orders);
+    }
+  }
+
+  return {
+    orderCode: ord.orderCode,
+    status: extVerified ? 'ACCEPTED' : extStatus,
+    verified: extVerified,
+    message: extMessage,
+    exactAmount: ord.amount,
+    currency: ord.currency,
+    productName: ord.funnelName,
+    deliveryUrl: ord.deliveryUrl || '',
+    expiresAt: ord.expiresAt,
+  };
+}
+
+// AutoPay: Poll payment verification status (queries verificador-de-pago.vercel.app)
+app.get('/api/autopay/status/:orderCode', async (req, res) => {
+  try {
+    const result = await checkAndConfirmOrder(req.params.orderCode);
+    if (result.notFound) return res.status(404).json({ error: 'Orden no encontrada' });
+    res.json(result);
   } catch (err) {
     res.status(500).json({ error: 'Error al consultar estado', details: err.message });
+  }
+});
+
+// AutoPay: Immediate manual check ("Ya pagué" button)
+app.post('/api/autopay/confirm/:orderCode', async (req, res) => {
+  try {
+    const result = await checkAndConfirmOrder(req.params.orderCode);
+    if (result.notFound) return res.status(404).json({ error: 'Orden no encontrada' });
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ error: 'Error al confirmar pago', details: err.message });
   }
 });
 

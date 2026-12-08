@@ -22,6 +22,8 @@ export default function YapeCheckoutModal({
   const [autoSecondsLeft, setAutoSecondsLeft] = useState(300);
   const [autoVerified, setAutoVerified] = useState(false);
   const [autoDeliveryUrl, setAutoDeliveryUrl] = useState('');
+  const [autoChecking, setAutoChecking] = useState(false);
+  const [autoNotice, setAutoNotice] = useState('');
 
   const isValidGmail = (val) => /^[^\s@]+@gmail\.com$/i.test(String(val || '').trim());
   const gmailOk = isValidGmail(customerEmail);
@@ -37,6 +39,7 @@ export default function YapeCheckoutModal({
     const currVal = funnel?.pricing?.currency || 'S/';
 
     setAutoVerified(false);
+    setAutoNotice('');
     setAutoDeliveryUrl(funnel?.payment?.autoDeliveryUrl || '');
 
     if (isPreview) {
@@ -76,6 +79,8 @@ export default function YapeCheckoutModal({
       if (res.ok) {
         setAutoOrder(data);
         setAutoSecondsLeft(Math.max(0, Math.floor((data.expiresAt - Date.now()) / 1000)));
+      } else {
+        setAutoNotice(`⚠️ ${data.error || 'No se pudo iniciar el pedido.'}`);
       }
     } finally {
       setAutoLoading(false);
@@ -112,8 +117,9 @@ export default function YapeCheckoutModal({
         const res = await fetch(`/api/autopay/status/${encodeURIComponent(autoOrder.orderCode)}`);
         if (!res.ok) return;
         const data = await res.json();
-        if (data.verified) {
+        if (data.status === 'ACCEPTED' && data.verified === true) {
           setAutoVerified(true);
+          setAutoNotice('');
           if (data.deliveryUrl) setAutoDeliveryUrl(data.deliveryUrl);
           if (onProofClick) onProofClick();
         }
@@ -123,6 +129,31 @@ export default function YapeCheckoutModal({
     }, 4000);
     return () => clearInterval(poll);
   }, [isOpen, isAutoMode, autoOrder?.orderCode, isPreview, autoVerified, autoSecondsLeft, onProofClick]);
+
+  const handleManualConfirm = async () => {
+    if (!autoOrder?.orderCode || isPreview) return;
+    setAutoChecking(true);
+    setAutoNotice('');
+    try {
+      const res = await fetch(`/api/autopay/confirm/${encodeURIComponent(autoOrder.orderCode)}`, {
+        method: 'POST',
+      });
+      const data = await res.json();
+      if (data.status === 'ACCEPTED' && data.verified === true) {
+        setAutoVerified(true);
+        if (data.deliveryUrl) setAutoDeliveryUrl(data.deliveryUrl);
+        if (onProofClick) onProofClick();
+      } else {
+        setAutoNotice(
+          `⚠️ Aún no se detecta el abono (${data.status || 'PENDIENTE'}). Sigue esperando unos segundos o verifica que transferiste exactamente ${currency} ${autoOrder.exactAmount.toFixed(2)}.`
+        );
+      }
+    } catch {
+      setAutoNotice('⚠️ Error de conexión al verificar. Intenta nuevamente en unos segundos.');
+    } finally {
+      setAutoChecking(false);
+    }
+  };
 
   if (!isOpen || !funnel) return null;
 
@@ -306,7 +337,7 @@ export default function YapeCheckoutModal({
                     ✓
                   </div>
                   <h4 className="font-black text-lg text-emerald-900">
-                    ¡Pago Verificado en Automático!
+                    ¡Pago Aceptado en Automático!
                   </h4>
                   <p className="text-xs text-emerald-800">
                     Pedido <strong>{autoOrder?.orderCode}</strong> confirmado por{' '}
@@ -376,9 +407,22 @@ export default function YapeCheckoutModal({
                     </p>
                   )}
                 </div>
-              ) : autoLoading || !autoOrder ? (
+              ) : autoLoading ? (
                 <div className="py-10 text-center text-xs font-bold text-slate-500">
                   Generando código de pago único y monto con céntimos...
+                </div>
+              ) : !autoOrder ? (
+                <div className="py-6 text-center space-y-3">
+                  <p className="text-xs font-bold text-rose-600 bg-rose-50 border border-rose-200 rounded-xl p-3">
+                    {autoNotice || 'No se pudo generar el pedido.'}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => createAutoOrder()}
+                    className="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold cursor-pointer"
+                  >
+                    Reintentar
+                  </button>
                 </div>
               ) : (
                 <>
@@ -572,11 +616,26 @@ export default function YapeCheckoutModal({
                     )}
                   </div>
 
-                  {/* Waiting / Expired Status */}
+                  {/* Waiting / Ya pagué / Expired Status */}
                   {autoSecondsLeft > 0 ? (
-                    <div className="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold">
-                      <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-ping" />
-                      <span>Esperando tu pago... Verificación automática activa</span>
+                    <div className="space-y-2.5">
+                      <div className="flex items-center justify-center gap-2 py-2 px-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold">
+                        <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-ping" />
+                        <span>Esperando tu pago... Verificación automática cada 4s</span>
+                      </div>
+                      {autoNotice && (
+                        <p className="text-[11px] font-bold text-amber-900 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 leading-snug">
+                          {autoNotice}
+                        </p>
+                      )}
+                      <button
+                        type="button"
+                        onClick={handleManualConfirm}
+                        disabled={autoChecking}
+                        className="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-sm shadow-md transition cursor-pointer disabled:opacity-60"
+                      >
+                        {autoChecking ? 'Verificando abono...' : '✅ Ya pagué'}
+                      </button>
                     </div>
                   ) : (
                     <button
