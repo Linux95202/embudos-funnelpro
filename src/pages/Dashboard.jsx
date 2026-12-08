@@ -18,6 +18,8 @@ import {
   Settings,
   Download,
   LogOut,
+  KeyRound,
+  ShieldCheck,
 } from 'lucide-react';
 
 export default function Dashboard() {
@@ -33,6 +35,9 @@ export default function Dashboard() {
   const [rmMessage, setRmMessage] = useState('');
   const [rmSending, setRmSending] = useState(false);
   const [rmStatus, setRmStatus] = useState('');
+  const [autoPayConfig, setAutoPayConfig] = useState({ configured: false, apiKey: '', apiSecretMasked: '', hasSecret: false, providerName: 'Verificación Automática Yape / Plin' });
+  const [autoApiSecret, setAutoApiSecret] = useState('');
+  const [autoPayMsg, setAutoPayMsg] = useState('');
   const [activeView, setActiveView] = useState('funnels');
   const [loading, setLoading] = useState(true);
   const [copiedId, setCopiedId] = useState(null);
@@ -44,16 +49,18 @@ export default function Dashboard() {
 
   const loadFunnels = async () => {
     try {
-      const [fRes, oRes, eRes, sRes] = await Promise.all([
+      const [fRes, oRes, eRes, sRes, aRes] = await Promise.all([
         fetch('/api/funnels'),
         fetch('/api/orders'),
         fetch('/api/remarketing/emails'),
         fetch('/api/remarketing/smtp'),
+        fetch('/api/autopay/config'),
       ]);
       const fData = await fRes.json();
       const oData = await oRes.json();
       const eData = await eRes.json();
       const sData = await sRes.json();
+      const aData = await aRes.json();
       const funnelsArr = Array.isArray(fData) ? fData : [];
       const emailsArr = Array.isArray(eData) ? eData : [];
       setFunnels(funnelsArr);
@@ -61,6 +68,7 @@ export default function Dashboard() {
       setEmails(emailsArr);
       setSelectedEmails(emailsArr.map((x) => x.email));
       if (sData) setSmtpConfig(sData);
+      if (aData && !aData.error) setAutoPayConfig(aData);
     } catch (err) {
       console.error(err);
     } finally {
@@ -123,6 +131,40 @@ export default function Dashboard() {
       setRmStatus(`⚠️ ${err.message}`);
     } finally {
       setRmSending(false);
+    }
+  };
+
+  const handleSaveAutoPay = async (e) => {
+    e.preventDefault();
+    setAutoPayMsg('');
+    const res = await fetch('/api/autopay/config', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        apiKey: autoPayConfig.apiKey,
+        apiSecret: autoApiSecret,
+        providerName: autoPayConfig.providerName,
+      }),
+    });
+    const data = await res.json();
+    if (res.ok) {
+      setAutoPayConfig((prev) => ({ ...prev, configured: data.configured, hasSecret: data.configured }));
+      setAutoApiSecret('');
+      setAutoPayMsg('✅ API Key y API Secret guardados correctamente.');
+    } else {
+      setAutoPayMsg(`⚠️ ${data.error || 'Error al guardar'}`);
+    }
+  };
+
+  const handleConfirmAutoOrder = async (orderCode, amount) => {
+    const res = await fetch('/api/autopay/webhook', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ orderCode, amount }),
+    });
+    if (res.ok) {
+      setOrders((prev) => prev.map((o) => (o.orderCode === orderCode ? { ...o, status: 'pagado_auto' } : o)));
+      setAutoPayMsg(`✅ Pedido ${orderCode} verificado automáticamente.`);
     }
   };
 
@@ -324,9 +366,188 @@ export default function Dashboard() {
             <Mail className="w-3.5 h-3.5" />
             <span>Remarketing por Correo ({emails.length})</span>
           </button>
+          <button
+            onClick={() => setActiveView('autopay')}
+            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition cursor-pointer ${
+              activeView === 'autopay'
+                ? 'bg-[#742384] text-white shadow'
+                : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50'
+            }`}
+          >
+            <KeyRound className="w-3.5 h-3.5" />
+            <span>Verificación Automática</span>
+          </button>
         </div>
 
-        {activeView === 'remarketing' ? (
+        {activeView === 'autopay' ? (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            {/* Left: API Key & API Secret Form */}
+            <form
+              onSubmit={handleSaveAutoPay}
+              className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h2 className="font-black text-base text-slate-900 flex items-center gap-2">
+                    <ShieldCheck className="w-5 h-5 text-emerald-600" />
+                    <span>Conectar Verificación Automática</span>
+                  </h2>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Configura tu API Key y API Secret para verificar pagos Yape / Plin por monto exacto en automático.
+                  </p>
+                </div>
+                <span
+                  className={`text-[11px] font-bold px-2.5 py-1 rounded-full shrink-0 ${
+                    autoPayConfig.configured
+                      ? 'bg-emerald-100 text-emerald-800'
+                      : 'bg-amber-100 text-amber-800'
+                  }`}
+                >
+                  {autoPayConfig.configured ? 'Conectado ✅' : 'Sin configurar'}
+                </span>
+              </div>
+
+              <div className="space-y-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Nombre del proveedor / pasarela
+                  </label>
+                  <input
+                    type="text"
+                    value={autoPayConfig.providerName || ''}
+                    onChange={(e) => setAutoPayConfig({ ...autoPayConfig, providerName: e.target.value })}
+                    placeholder="Ej. Yape/Plin AutoCheck"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#742384]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">API Key</label>
+                  <input
+                    type="text"
+                    required
+                    value={autoPayConfig.apiKey || ''}
+                    onChange={(e) => setAutoPayConfig({ ...autoPayConfig, apiKey: e.target.value })}
+                    placeholder="Ingresa tu API Key..."
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-[#742384]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    API Secret {autoPayConfig.hasSecret ? `(actual: ${autoPayConfig.apiSecretMasked})` : ''}
+                  </label>
+                  <input
+                    type="password"
+                    required={!autoPayConfig.hasSecret}
+                    value={autoApiSecret}
+                    onChange={(e) => setAutoApiSecret(e.target.value)}
+                    placeholder={autoPayConfig.hasSecret ? 'Dejar vacío para mantener el actual' : 'Ingresa tu API Secret...'}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-[#742384]"
+                  />
+                </div>
+
+                <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-1.5 text-[11px]">
+                  <p className="font-bold text-slate-800">Endpoint Webhook de Verificación (POST):</p>
+                  <code className="block font-mono text-[#742384] break-all select-all bg-white p-2 rounded-lg border border-slate-200">
+                    {window.location.origin}/api/autopay/webhook
+                  </code>
+                  <p className="text-slate-500">
+                    Envía headers <code className="bg-slate-200 px-1 rounded">x-api-key</code>, <code className="bg-slate-200 px-1 rounded">x-api-secret</code> y JSON <code className="bg-slate-200 px-1 rounded">{`{"amount": 9.14}`}</code> o <code className="bg-slate-200 px-1 rounded">{`{"orderCode": "FP-123456"}`}</code>.
+                  </p>
+                </div>
+
+                {autoPayMsg && (
+                  <p className="text-xs font-bold text-slate-800 bg-emerald-50 border border-emerald-200 px-3 py-2 rounded-xl">
+                    {autoPayMsg}
+                  </p>
+                )}
+
+                <button
+                  type="submit"
+                  className="w-full py-3 px-4 rounded-xl bg-[#742384] hover:bg-[#5e1b6b] text-white font-bold text-xs shadow cursor-pointer"
+                >
+                  Guardar API Key y API Secret
+                </button>
+              </div>
+            </form>
+
+            {/* Right: Live AutoPay Orders */}
+            <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
+              <div>
+                <h2 className="font-black text-base text-slate-900">
+                  Órdenes de Pago Automático (Yape / Plin)
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Cada pedido genera un código único + céntimos aleatorios (0.10–0.20) y temporizador de 5 minutos.
+                </p>
+              </div>
+
+              {orders.filter((o) => o.orderCode).length === 0 ? (
+                <div className="p-8 text-center text-xs text-slate-500 bg-slate-50 rounded-xl border border-slate-100">
+                  Aún no hay órdenes automáticas generadas. Activa el modo <strong>Pago Automático (Yape / Plin)</strong> en uno de tus embudos para verlo aquí.
+                </div>
+              ) : (
+                <div className="overflow-x-auto border border-slate-100 rounded-xl">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase">
+                        <th className="py-2.5 px-3 font-bold">Pedido</th>
+                        <th className="py-2.5 px-3 font-bold">Producto</th>
+                        <th className="py-2.5 px-3 font-bold">Monto Exacto</th>
+                        <th className="py-2.5 px-3 font-bold">Estado</th>
+                        <th className="py-2.5 px-3 font-bold text-right">Acción</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {orders
+                        .filter((o) => o.orderCode)
+                        .map((ord) => (
+                          <tr key={ord.id} className="hover:bg-slate-50">
+                            <td className="py-2.5 px-3 font-mono font-bold text-slate-900">
+                              {ord.orderCode}
+                              <div className="text-[10px] font-sans font-normal text-slate-400">
+                                {ord.customerEmail || 'Sin correo'}
+                              </div>
+                            </td>
+                            <td className="py-2.5 px-3">
+                              <div className="font-bold text-slate-800 line-clamp-1">{ord.funnelName}</div>
+                              <div className="text-[10px] text-slate-500">{ord.offerTitle}</div>
+                            </td>
+                            <td className="py-2.5 px-3 font-black text-[#742384]">
+                              {ord.currency} {Number(ord.amount).toFixed(2)}
+                            </td>
+                            <td className="py-2.5 px-3">
+                              {ord.status === 'pagado_auto' ? (
+                                <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px]">
+                                  ✅ Verificado Auto
+                                </span>
+                              ) : (
+                                <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-bold text-[10px]">
+                                  ⏳ Esperando pago
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-2.5 px-3 text-right">
+                              {ord.status !== 'pagado_auto' && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleConfirmAutoOrder(ord.orderCode, ord.amount)}
+                                  className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] cursor-pointer"
+                                >
+                                  Verificar ahora
+                                </button>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </div>
+        ) : activeView === 'remarketing' ? (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             {/* Left: Captured Email List */}
             <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
@@ -623,7 +844,9 @@ export default function Dashboard() {
                             className="px-2.5 py-1 rounded-lg border border-slate-300 text-xs font-bold bg-white"
                           >
                             <option value="pendiente">⏳ Pendiente</option>
+                            <option value="pendiente_auto">⏱️ Pendiente Auto</option>
                             <option value="verificado">✅ Yape Verificado</option>
+                            <option value="pagado_auto">⚡ Verificado Automático</option>
                             <option value="pagado_hotmart">🔥 Pagado en Hotmart</option>
                             <option value="enviado">🚀 Entregado / Enviado</option>
                           </select>

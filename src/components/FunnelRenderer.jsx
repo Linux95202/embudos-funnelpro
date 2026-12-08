@@ -98,7 +98,12 @@ export default function FunnelRenderer({ funnel, isPreview = false, onTrack }) {
   const safeIndex = activeMediaIndex < mediaItems.length ? activeMediaIndex : 0;
   const activeMedia = mediaItems[safeIndex] || null;
 
-  const paymentMode = funnel?.payment?.mode === 'hotmart' ? 'hotmart' : 'yape';
+  const paymentMode =
+    funnel?.payment?.mode === 'hotmart'
+      ? 'hotmart'
+      : funnel?.payment?.mode === 'auto'
+      ? 'auto'
+      : 'yape';
   const activeHotmartUrl = (selectedOffer?.hotmartUrl || funnel?.payment?.hotmartUrl || '').trim();
 
   const handleOpenBuy = () => {

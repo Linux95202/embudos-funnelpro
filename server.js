@@ -69,6 +69,7 @@ const FUNNELS_FILE = path.join(DATA_DIR, 'funnels.json');
 const ORDERS_FILE = path.join(DATA_DIR, 'orders.json');
 const SMTP_FILE = path.join(DATA_DIR, 'smtp.json');
 const UNSUB_FILE = path.join(DATA_DIR, 'unsubscribed.json');
+const AUTOPAY_FILE = path.join(DATA_DIR, 'autopay.json');
 
 app.use(cors());
 app.use(express.json({ limit: '10mb' }));
@@ -204,6 +205,24 @@ async function writeSmtp(cfg) {
   }
   ensureDataFile();
   fs.writeFileSync(SMTP_FILE, JSON.stringify(cfg, null, 2), 'utf-8');
+}
+
+async function readAutoPayConfig() {
+  if (HAS_SUPABASE) {
+    const val = await sbGet('autopay_config', {});
+    return val && Object.keys(val).length > 0 ? val : {};
+  }
+  if (!fs.existsSync(AUTOPAY_FILE)) return {};
+  return JSON.parse(fs.readFileSync(AUTOPAY_FILE, 'utf-8'));
+}
+
+async function writeAutoPayConfig(cfg) {
+  if (HAS_SUPABASE) {
+    await sbSet('autopay_config', cfg);
+    return;
+  }
+  ensureDataFile();
+  fs.writeFileSync(AUTOPAY_FILE, JSON.stringify(cfg, null, 2), 'utf-8');
 }
 
 function sanitizeSlug(slug) {
@@ -516,6 +535,224 @@ app.post('/api/webhooks/hotmart', async (req, res) => {
     res.json({ ok: true, recorded: true, transaction: txId });
   } catch (err) {
     res.status(500).json({ error: 'Error procesando webhook de Hotmart', details: err.message });
+  }
+});
+
+// AutoPay Config (API Key & API Secret for automatic Yape/Plin verification)
+app.get('/api/autopay/config', requireAdmin, async (req, res) => {
+  try {
+    const cfg = await readAutoPayConfig();
+    const secret = String(cfg.apiSecret || '');
+    res.json({
+      configured: Boolean(cfg.apiKey && secret),
+      apiKey: cfg.apiKey || '',
+      hasSecret: Boolean(secret),
+      apiSecretMasked: secret ? `${secret.slice(0, 4)}••••••••${secret.slice(-2)}` : '',
+      providerName: cfg.providerName || 'Verificación Automática Yape / Plin',
+    });
+  } catch (err) {
+    res.status(500).json({ error: 'Error al leer configuración de verificación', details: err.message });
+  }
+});
+
+app.post('/api/autopay/config', requireAdmin, async (req, res) => {
+  try {
+    const { apiKey = '', apiSecret = '', providerName = 'Verificación Automática Yape / Plin' } = req.body || {};
+    const existing = await readAutoPayConfig();
+    const next = {
+      apiKey: String(apiKey).trim(),
+      apiSecret: apiSecret ? String(apiSecret).trim() : existing.apiSecret || '',
+      providerName: String(providerName).trim() || 'Verificación Automática Yape / Plin',
+      updatedAt: new Date().toISOString(),
+    };
+    await writeAutoPayConfig(next);
+    res.json({ ok: true, configured: Boolean(next.apiKey && next.apiSecret) });
+  } catch (err) {
+    res.status(500).json({ error: 'Error al guardar API Key / Secret', details: err.message });
+  }
+});
+
+// AutoPay: Create unique order code + 0.10-0.20 random cents + 5-min timer
+app.post('/api/autopay/create', async (req, res) => {
+  try {
+    const body = req.body || {};
+    const funnelId = String(body.funnelId || '');
+    const funnels = await readFunnels();
+    const funnel = funnels.find((f) => f.id === funnelId);
+    const productName = String(body.productName || funnel?.hero?.headline || funnel?.name || 'Producto Digital').trim();
+    const offerTitle = String(body.offerTitle || funnel?.name || productName).trim();
+    const baseAmount = Number(body.baseAmount || funnel?.pricing?.offerPrice || 0);
+    const currency = String(body.currency || funnel?.pricing?.currency || 'S/');
+    const channel = body.channel === 'plin' ? 'plin' : 'yape';
+    const customerEmail = String(body.customerEmail || '').trim().toLowerCase();
+
+    const orders = await readOrders();
+    const now = Date.now();
+    // Collect active pending exact amounts within 5-minute window to avoid collisions
+    const activeAmounts = new Set(
+      orders
+        .filter((o) => o.status === 'pendiente_auto' && Number(o.expiresAt || 0) > now)
+        .map((o) => Number(o.amount).toFixed(2))
+    );
+
+    // Pick cents around 0.10 to 0.20 (e.g. 0.10 .. 0.20)
+    const candidates = [];
+    for (let c = 10; c <= 20; c++) {
+      candidates.push(c / 100);
+    }
+    // Shuffle candidates
+    for (let i = candidates.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [candidates[i], candidates[j]] = [candidates[j], candidates[i]];
+    }
+    let chosenCents = candidates[0];
+    for (const c of candidates) {
+      if (!activeAmounts.has((baseAmount + c).toFixed(2))) {
+        chosenCents = c;
+        break;
+      }
+    }
+
+    const exactAmount = Number((baseAmount + chosenCents).toFixed(2));
+    const orderCode = `FP-${Math.floor(100000 + Math.random() * 900000)}`;
+    const expiresAt = now + 5 * 60 * 1000; // 5 minutes
+
+    const newOrder = {
+      id: `auto_${now}_${Math.random().toString(36).slice(2, 6)}`,
+      orderCode,
+      funnelId,
+      funnelName: productName,
+      slug: funnel?.slug || body.slug || '',
+      customerEmail,
+      emailConsent: body.emailConsent !== false,
+      customerName: customerEmail ? customerEmail.split('@')[0] : `Pedido ${orderCode}`,
+      customerContact: customerEmail,
+      offerTitle: `${offerTitle} (${channel.toUpperCase()})`,
+      baseAmount,
+      cents: chosenCents,
+      amount: exactAmount,
+      currency,
+      channel,
+      deliveryUrl: funnel?.payment?.autoDeliveryUrl || '',
+      status: 'pendiente_auto',
+      expiresAt,
+      createdAt: new Date(now).toISOString(),
+    };
+
+    orders.unshift(newOrder);
+    await writeOrders(orders);
+
+    res.status(201).json({
+      orderCode,
+      baseAmount,
+      cents: chosenCents,
+      exactAmount,
+      currency,
+      channel,
+      productName,
+      offerTitle,
+      expiresAt,
+    });
+  } catch (err) {
+    res.status(500).json({ error: 'Error al generar orden de pago automático', details: err.message });
+  }
+});
+
+// AutoPay: Update customer email or channel on existing pending order
+app.patch('/api/autopay/order/:orderCode', async (req, res) => {
+  try {
+    const orders = await readOrders();
+    const idx = orders.findIndex((o) => o.orderCode === req.params.orderCode);
+    if (idx === -1) return res.status(404).json({ error: 'Orden no encontrada' });
+    const { customerEmail, emailConsent, channel } = req.body || {};
+    if (customerEmail !== undefined) {
+      const clean = String(customerEmail).trim().toLowerCase();
+      orders[idx].customerEmail = clean;
+      orders[idx].customerContact = clean;
+      if (clean) orders[idx].customerName = clean.split('@')[0];
+    }
+    if (emailConsent !== undefined) orders[idx].emailConsent = Boolean(emailConsent);
+    if (channel === 'yape' || channel === 'plin') orders[idx].channel = channel;
+    await writeOrders(orders);
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ error: 'Error al actualizar orden', details: err.message });
+  }
+});
+
+// AutoPay: Poll payment verification status
+app.get('/api/autopay/status/:orderCode', async (req, res) => {
+  try {
+    const orders = await readOrders();
+    const ord = orders.find((o) => o.orderCode === req.params.orderCode);
+    if (!ord) return res.status(404).json({ error: 'Orden no encontrada' });
+    res.json({
+      orderCode: ord.orderCode,
+      status: ord.status,
+      verified: ord.status === 'pagado_auto' || ord.status === 'verificado' || ord.status === 'enviado',
+      exactAmount: ord.amount,
+      currency: ord.currency,
+      productName: ord.funnelName,
+      deliveryUrl: ord.deliveryUrl || '',
+      expiresAt: ord.expiresAt,
+    });
+  } catch (err) {
+    res.status(500).json({ error: 'Error al consultar estado', details: err.message });
+  }
+});
+
+// AutoPay Webhook: External app/service verifies payment using API Key & API Secret + exactAmount or orderCode
+app.post('/api/autopay/webhook', async (req, res) => {
+  try {
+    const cfg = await readAutoPayConfig();
+    const isAdmin = isAdminAuthenticated(req);
+    const reqKey = String(req.headers['x-api-key'] || req.body?.apiKey || '').trim();
+    const reqSecret = String(req.headers['x-api-secret'] || req.body?.apiSecret || '').trim();
+
+    if (!isAdmin) {
+      if (!cfg.apiKey || !cfg.apiSecret) {
+        return res.status(403).json({ error: 'Verificación automática no configurada (falta API Key / API Secret).' });
+      }
+      if (reqKey !== cfg.apiKey || reqSecret !== cfg.apiSecret) {
+        return res.status(401).json({ error: 'API Key o API Secret inválidos.' });
+      }
+    }
+
+    const { orderCode = '', amount } = req.body || {};
+    const orders = await readOrders();
+    const now = Date.now();
+    let idx = -1;
+
+    if (orderCode) {
+      idx = orders.findIndex((o) => o.orderCode === String(orderCode).trim());
+    }
+    if (idx === -1 && amount !== undefined) {
+      const targetAmt = Number(amount).toFixed(2);
+      idx = orders.findIndex(
+        (o) =>
+          o.status === 'pendiente_auto' &&
+          Number(o.amount).toFixed(2) === targetAmt &&
+          Number(o.expiresAt || 0) > now - 5 * 60 * 1000
+      );
+    }
+
+    if (idx === -1) {
+      return res.status(404).json({ error: 'No se encontró un pedido pendiente coincidente.' });
+    }
+
+    orders[idx].status = 'pagado_auto';
+    orders[idx].verifiedAt = new Date().toISOString();
+    await writeOrders(orders);
+
+    res.json({
+      ok: true,
+      verified: true,
+      orderCode: orders[idx].orderCode,
+      amount: orders[idx].amount,
+      productName: orders[idx].funnelName,
+    });
+  } catch (err) {
+    res.status(500).json({ error: 'Error en verificación automática', details: err.message });
   }
 });
 

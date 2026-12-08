@@ -16,6 +16,7 @@ build/
 data/smtp.json
 data/orders.json
 data/unsubscribed.json
+data/autopay.json
 
 # Logs & OS files
 *.log

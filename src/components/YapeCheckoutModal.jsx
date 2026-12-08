@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { X, Copy, Check, ShieldCheck, Smartphone, Sparkles, ExternalLink } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { X, Copy, Check, ShieldCheck, Smartphone, ExternalLink, Clock, RefreshCw } from 'lucide-react';
 import { buildHotmartCheckoutUrl } from '../utils/media.js';
 
 export default function YapeCheckoutModal({
@@ -11,9 +11,114 @@ export default function YapeCheckoutModal({
   isPreview = false,
 }) {
   const [copied, setCopied] = useState(false);
+  const [copiedAmount, setCopiedAmount] = useState(false);
   const [customerEmail, setCustomerEmail] = useState('');
   const [emailConsent, setEmailConsent] = useState(true);
   const [activeMethod, setActiveMethod] = useState('yape');
+  const [autoChannel, setAutoChannel] = useState('yape');
+  const [autoOrder, setAutoOrder] = useState(null);
+  const [autoLoading, setAutoLoading] = useState(false);
+  const [autoSecondsLeft, setAutoSecondsLeft] = useState(300);
+  const [autoVerified, setAutoVerified] = useState(false);
+  const [autoDeliveryUrl, setAutoDeliveryUrl] = useState('');
+
+  const isAutoMode = funnel?.payment?.mode === 'auto';
+
+  const createAutoOrder = async (channelOverride) => {
+    if (!funnel) return;
+    const ch = channelOverride || autoChannel;
+    const amountVal = selectedOffer ? selectedOffer.price : funnel?.pricing?.offerPrice || 0;
+    const offerTitleVal = selectedOffer ? selectedOffer.title : funnel.name;
+    const productNameVal = funnel?.hero?.headline || funnel.name;
+    const currVal = funnel?.pricing?.currency || 'S/';
+
+    setAutoVerified(false);
+    setAutoDeliveryUrl(funnel?.payment?.autoDeliveryUrl || '');
+
+    if (isPreview) {
+      const cents = 0.14;
+      setAutoOrder({
+        orderCode: 'FP-849201',
+        baseAmount: Number(amountVal),
+        cents,
+        exactAmount: Number((Number(amountVal) + cents).toFixed(2)),
+        currency: currVal,
+        productName: productNameVal,
+        offerTitle: offerTitleVal,
+        expiresAt: Date.now() + 5 * 60 * 1000,
+      });
+      setAutoSecondsLeft(300);
+      return;
+    }
+
+    setAutoLoading(true);
+    try {
+      const res = await fetch('/api/autopay/create', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          funnelId: funnel.id,
+          slug: funnel.slug,
+          productName: productNameVal,
+          offerTitle: offerTitleVal,
+          baseAmount: amountVal,
+          currency: currVal,
+          channel: ch,
+          customerEmail: customerEmail.trim(),
+          emailConsent,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setAutoOrder(data);
+        setAutoSecondsLeft(Math.max(0, Math.floor((data.expiresAt - Date.now()) / 1000)));
+      }
+    } finally {
+      setAutoLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (isOpen && isAutoMode && funnel) {
+      createAutoOrder();
+    } else if (!isOpen) {
+      setAutoOrder(null);
+      setAutoVerified(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, isAutoMode, selectedOffer?.id]);
+
+  // 5-minute countdown timer
+  useEffect(() => {
+    if (!isOpen || !isAutoMode || !autoOrder || autoVerified) return;
+    const interval = setInterval(() => {
+      const rem = Math.max(0, Math.floor((autoOrder.expiresAt - Date.now()) / 1000));
+      setAutoSecondsLeft(rem);
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [isOpen, isAutoMode, autoOrder, autoVerified]);
+
+  // Auto-verification polling every 4 seconds
+  useEffect(() => {
+    if (!isOpen || !isAutoMode || !autoOrder?.orderCode || isPreview || autoVerified || autoSecondsLeft <= 0) {
+      return;
+    }
+    const poll = setInterval(async () => {
+      try {
+        const res = await fetch(`/api/autopay/status/${encodeURIComponent(autoOrder.orderCode)}`);
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data.verified) {
+          setAutoVerified(true);
+          if (data.deliveryUrl) setAutoDeliveryUrl(data.deliveryUrl);
+          if (onProofClick) onProofClick();
+        }
+      } catch {
+        // Ignore transient poll errors
+      }
+    }, 4000);
+    return () => clearInterval(poll);
+  }, [isOpen, isAutoMode, autoOrder?.orderCode, isPreview, autoVerified, autoSecondsLeft, onProofClick]);
 
   if (!isOpen || !funnel) return null;
 
@@ -23,7 +128,7 @@ export default function YapeCheckoutModal({
   const offerTitle = selectedOffer ? selectedOffer.title : funnel.name;
   const hotmartUrl = (selectedOffer?.hotmartUrl || payment?.hotmartUrl || '').trim();
   const showMethodTabs = false;
-  const currentTab = payment?.mode === 'hotmart' ? 'hotmart' : 'yape';
+  const currentTab = isAutoMode ? 'auto' : payment?.mode === 'hotmart' ? 'hotmart' : 'yape';
 
   const cleanNumber = (payment?.yapeNumber || '').replace(/\s+/g, '');
 
@@ -96,17 +201,29 @@ export default function YapeCheckoutModal({
         >
           <div className="flex items-center gap-2.5">
             <img
-              src={currentTab === 'hotmart' ? '/logos/hotmart.png' : '/logos/yape.png'}
-              alt={currentTab === 'hotmart' ? 'Hotmart' : 'Yape'}
+              src={
+                currentTab === 'hotmart'
+                  ? '/logos/hotmart.png'
+                  : currentTab === 'auto' && autoChannel === 'plin'
+                  ? '/logos/yape.png'
+                  : '/logos/yape.png'
+              }
+              alt={currentTab === 'hotmart' ? 'Hotmart' : 'Yape / Plin'}
               className="w-10 h-10 rounded-xl object-cover shadow-md border border-white/25 bg-white"
             />
             <div>
               <h3 className="font-extrabold text-base leading-tight">
-                {currentTab === 'hotmart' ? 'Paga seguro con Hotmart' : 'Paga rápido con Yape'}
+                {currentTab === 'hotmart'
+                  ? 'Paga seguro con Hotmart'
+                  : currentTab === 'auto'
+                  ? 'Pago Automático Yape / Plin'
+                  : 'Paga rápido con Yape'}
               </h3>
               <p className="text-xs text-white/85">
                 {currentTab === 'hotmart'
                   ? 'Acceso inmediato a tu correo'
+                  : currentTab === 'auto'
+                  ? 'Verificación y entrega en automático'
                   : 'Verificación inmediata por WhatsApp'}
               </p>
             </div>
@@ -152,23 +269,260 @@ export default function YapeCheckoutModal({
             </div>
           )}
 
-          {/* Order summary */}
-          <div className="bg-purple-50 border border-purple-200 rounded-2xl p-3.5 flex items-center justify-between">
-            <div className="pr-3">
-              <p className="text-[11px] uppercase font-bold tracking-wider text-purple-700">
-                Tu pedido seleccionado
-              </p>
-              <p className="text-sm font-bold text-slate-900 line-clamp-1">{offerTitle}</p>
+          {/* Order summary (shown for standard Yape or Hotmart, AutoPay has its own summary) */}
+          {currentTab !== 'auto' && (
+            <div className="bg-purple-50 border border-purple-200 rounded-2xl p-3.5 flex items-center justify-between">
+              <div className="pr-3">
+                <p className="text-[11px] uppercase font-bold tracking-wider text-purple-700">
+                  Tu pedido seleccionado
+                </p>
+                <p className="text-sm font-bold text-slate-900 line-clamp-1">{offerTitle}</p>
+              </div>
+              <div className="text-right shrink-0">
+                <p className="text-[11px] text-slate-500">Total a pagar</p>
+                <p className="text-2xl font-black text-[#742384]">
+                  {currency} {amount}
+                </p>
+              </div>
             </div>
-            <div className="text-right shrink-0">
-              <p className="text-[11px] text-slate-500">Total a pagar</p>
-              <p className="text-2xl font-black text-[#742384]">
-                {currency} {amount}
-              </p>
-            </div>
-          </div>
+          )}
 
-          {currentTab === 'hotmart' ? (
+          {currentTab === 'auto' ? (
+            <div className="space-y-3.5">
+              {/* AutoPay Verified Success State */}
+              {autoVerified ? (
+                <div className="bg-emerald-50 border-2 border-emerald-400 rounded-2xl p-5 text-center space-y-3">
+                  <div className="w-14 h-14 rounded-full bg-emerald-500 text-white flex items-center justify-center mx-auto text-2xl font-black shadow-lg">
+                    ✓
+                  </div>
+                  <h4 className="font-black text-lg text-emerald-900">
+                    ¡Pago Verificado en Automático!
+                  </h4>
+                  <p className="text-xs text-emerald-800">
+                    Pedido <strong>{autoOrder?.orderCode}</strong> confirmado por{' '}
+                    <strong>
+                      {currency} {autoOrder?.exactAmount?.toFixed(2)}
+                    </strong>{' '}
+                    para <strong>{autoOrder?.productName}</strong>.
+                  </p>
+                  {autoDeliveryUrl ? (
+                    <a
+                      href={autoDeliveryUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center justify-center gap-2 w-full py-3.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-sm shadow-lg"
+                    >
+                      <span>Acceder / Descargar mi producto ahora</span>
+                      <ExternalLink className="w-4 h-4" />
+                    </a>
+                  ) : (
+                    <p className="text-xs font-bold text-emerald-700 bg-white rounded-xl p-3 border border-emerald-200">
+                      Tu acceso está siendo entregado automáticamente. Revisa tu correo o contáctanos si necesitas ayuda.
+                    </p>
+                  )}
+                </div>
+              ) : autoLoading || !autoOrder ? (
+                <div className="py-10 text-center text-xs font-bold text-slate-500">
+                  Generando código de pago único y monto con céntimos...
+                </div>
+              ) : (
+                <>
+                  {/* 5-Minute Timer + Unique Order Code */}
+                  <div className="flex items-center justify-between bg-slate-900 text-white rounded-2xl px-4 py-3">
+                    <div>
+                      <p className="text-[10px] uppercase tracking-wider text-slate-300 font-bold">
+                        N° de Pedido Único
+                      </p>
+                      <p className="text-base font-mono font-black tracking-wide text-amber-300">
+                        {autoOrder.orderCode}
+                      </p>
+                    </div>
+                    <div className="text-right">
+                      <p className="text-[10px] uppercase tracking-wider text-slate-300 font-bold flex items-center justify-end gap-1">
+                        <Clock className="w-3 h-3 text-amber-400" /> Tiempo límite
+                      </p>
+                      <p className="text-lg font-mono font-black tabular-nums text-white">
+                        {String(Math.floor(autoSecondsLeft / 60)).padStart(2, '0')}:
+                        {String(autoSecondsLeft % 60).padStart(2, '0')}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Automatic Product Name */}
+                  <div className="bg-purple-50 border border-purple-200 rounded-2xl p-3 space-y-1">
+                    <p className="text-[10px] uppercase font-bold tracking-wider text-purple-700">
+                      Producto a recibir en automático
+                    </p>
+                    <p className="text-xs font-extrabold text-slate-900 leading-snug">
+                      {autoOrder.productName}
+                    </p>
+                    <p className="text-[11px] text-slate-600">{autoOrder.offerTitle}</p>
+                  </div>
+
+                  {/* Yape / Plin Switcher */}
+                  <div className="grid grid-cols-2 gap-2 bg-slate-100 p-1 rounded-2xl">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAutoChannel('yape');
+                        if (!isPreview && autoOrder?.orderCode) {
+                          fetch(`/api/autopay/order/${encodeURIComponent(autoOrder.orderCode)}`, {
+                            method: 'PATCH',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ channel: 'yape' }),
+                          }).catch(() => {});
+                        }
+                      }}
+                      className={`py-2 px-3 rounded-xl text-xs font-black transition cursor-pointer ${
+                        autoChannel === 'yape'
+                          ? 'bg-[#742384] text-white shadow'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      🟣 Pagar con Yape
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAutoChannel('plin');
+                        if (!isPreview && autoOrder?.orderCode) {
+                          fetch(`/api/autopay/order/${encodeURIComponent(autoOrder.orderCode)}`, {
+                            method: 'PATCH',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ channel: 'plin' }),
+                          }).catch(() => {});
+                        }
+                      }}
+                      className={`py-2 px-3 rounded-xl text-xs font-black transition cursor-pointer ${
+                        autoChannel === 'plin'
+                          ? 'bg-teal-600 text-white shadow'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      💠 Pagar con Plin
+                    </button>
+                  </div>
+
+                  {/* Exact Amount with Cents + Explanation */}
+                  <div className="bg-amber-50 border-2 border-amber-300 rounded-2xl p-3.5 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <p className="text-[11px] font-bold text-amber-900 uppercase">
+                          Monto exacto a {autoChannel === 'plin' ? 'plinear' : 'yapear'}:
+                        </p>
+                        <p className="text-2xl font-black text-slate-900 tabular-nums">
+                          {currency} {autoOrder.exactAmount.toFixed(2)}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard?.writeText(autoOrder.exactAmount.toFixed(2));
+                          setCopiedAmount(true);
+                          setTimeout(() => setCopiedAmount(false), 2000);
+                        }}
+                        className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-black cursor-pointer"
+                      >
+                        {copiedAmount ? '¡Copiado!' : 'Copiar monto'}
+                      </button>
+                    </div>
+                    <p className="text-[11px] text-amber-900 leading-snug font-semibold">
+                      💡 Los <strong>{currency} {autoOrder.cents.toFixed(2)}</strong> adicionales son únicamente para la <strong>verificación y entrega en automático</strong> de tu producto <strong>“{autoOrder.productName}”</strong>.
+                    </p>
+                  </div>
+
+                  {/* QR + Number for Yape or Plin */}
+                  {(() => {
+                    const chNum =
+                      autoChannel === 'plin'
+                        ? payment?.plinNumber || payment?.yapeNumber || ''
+                        : payment?.yapeNumber || '';
+                    const chName =
+                      autoChannel === 'plin'
+                        ? payment?.plinName || payment?.yapeName || ''
+                        : payment?.yapeName || '';
+                    const chQr =
+                      autoChannel === 'plin'
+                        ? payment?.plinQrUrl || payment?.yapeQrUrl || ''
+                        : payment?.yapeQrUrl || '';
+                    const cleanChNum = chNum.replace(/\s+/g, '');
+                    return (
+                      <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3 space-y-2.5 text-center">
+                        {chQr && (
+                          <img
+                            src={chQr}
+                            alt={`QR ${autoChannel.toUpperCase()}`}
+                            className="w-36 h-36 object-contain mx-auto rounded-lg bg-white p-1.5 border border-slate-200"
+                          />
+                        )}
+                        <div className="flex items-center justify-between bg-white rounded-xl px-3 py-2 border border-slate-200 text-left">
+                          <div>
+                            <p className="text-[10px] text-slate-500 font-semibold">
+                              Número {autoChannel.toUpperCase()} • {chName}
+                            </p>
+                            <p className="text-sm font-black text-slate-900">{chNum}</p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              navigator.clipboard?.writeText(cleanChNum || chNum);
+                              setCopied(true);
+                              setTimeout(() => setCopied(false), 2000);
+                            }}
+                            className="px-2.5 py-1 rounded-lg bg-slate-900 text-white text-xs font-bold cursor-pointer"
+                          >
+                            {copied ? '¡Copiado!' : 'Copiar'}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })()}
+
+                  {/* Customer Email for Auto Delivery & Remarketing */}
+                  <div className="relative flex items-center">
+                    <img
+                      src="/logos/gmail.svg"
+                      alt=""
+                      className="w-4 h-4 absolute left-3.5 pointer-events-none opacity-80"
+                    />
+                    <input
+                      type="email"
+                      value={customerEmail}
+                      onChange={(e) => setCustomerEmail(e.target.value)}
+                      onBlur={() => {
+                        if (!isPreview && autoOrder?.orderCode && customerEmail.trim()) {
+                          fetch(`/api/autopay/order/${encodeURIComponent(autoOrder.orderCode)}`, {
+                            method: 'PATCH',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ customerEmail: customerEmail.trim(), emailConsent }),
+                          }).catch(() => {});
+                        }
+                      }}
+                      placeholder="Tu correo para recibir respaldo (opcional)"
+                      className="w-full pl-10 pr-3.5 py-2 rounded-xl border border-slate-300 text-xs focus:outline-none focus:ring-2 focus:ring-[#742384] bg-white"
+                    />
+                  </div>
+
+                  {/* Waiting / Expired Status */}
+                  {autoSecondsLeft > 0 ? (
+                    <div className="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold">
+                      <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-ping" />
+                      <span>Esperando tu pago... Verificación automática activa</span>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => createAutoOrder()}
+                      className="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-slate-900 text-white font-bold text-xs cursor-pointer"
+                    >
+                      <RefreshCw className="w-4 h-4" />
+                      <span>Tiempo agotado — Generar nuevo código y monto</span>
+                    </button>
+                  )}
+                </>
+              )}
+            </div>
+          ) : currentTab === 'hotmart' ? (
             <div className="space-y-4">
               <div className="bg-orange-50 border border-orange-200 rounded-2xl p-4 text-center space-y-2">
                 <img src="/logos/hotmart.png" alt="Hotmart" className="w-12 h-12 mx-auto rounded-xl shadow-sm" />

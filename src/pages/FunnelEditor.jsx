@@ -862,12 +862,18 @@ export default function FunnelEditor() {
             {activeTab === 'yape' && (
               <div className="space-y-5">
                 <SectionTitle title="Modo de Cobro del Botón Comprar" />
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   {[
                     { id: 'yape', title: '🟣 Solo Yape', desc: 'QR + captura WhatsApp' },
+                    { id: 'auto', title: '⚡ Pago Automático', desc: 'Yape / Plin + 5 min + céntimos' },
                     { id: 'hotmart', title: '🔥 Solo Hotmart', desc: 'Redirige directo al checkout' },
                   ].map((m) => {
-                    const currentMode = funnel.payment?.mode === 'hotmart' ? 'hotmart' : 'yape';
+                    const currentMode =
+                      funnel.payment?.mode === 'hotmart'
+                        ? 'hotmart'
+                        : funnel.payment?.mode === 'auto'
+                        ? 'auto'
+                        : 'yape';
                     const active = currentMode === m.id;
                     return (
                       <button
@@ -886,6 +892,46 @@ export default function FunnelEditor() {
                     );
                   })}
                 </div>
+
+                {funnel.payment?.mode === 'auto' && (
+                  <div className="bg-emerald-50/80 border border-emerald-200 rounded-2xl p-4 space-y-3">
+                    <div className="text-xs font-black text-emerald-900">
+                      ⚡ Configuración de Pago Automático (Yape / Plin)
+                    </div>
+                    <p className="text-[11px] text-emerald-800 leading-relaxed">
+                      Al presionar Comprar se genera un <strong>número de pedido único</strong>, un <strong>temporizador de 5 minutos</strong> y <strong>céntimos aleatorios (0.10–0.20)</strong> para verificar el pago y entregar el producto en automático.
+                    </p>
+                    <TextField
+                      label="URL de entrega automática del producto (se muestra al verificar el pago)"
+                      value={funnel.payment?.autoDeliveryUrl}
+                      onChange={(v) => updatePath('payment.autoDeliveryUrl', v)}
+                      placeholder="https://drive.google.com/... o link de descarga"
+                    />
+                    <div className="pt-2 border-t border-emerald-200 space-y-3">
+                      <p className="text-xs font-black text-slate-800">Datos de Plin (además de Yape abajo)</p>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <TextField
+                          label="Número de Plin"
+                          value={funnel.payment?.plinNumber}
+                          onChange={(v) => updatePath('payment.plinNumber', v)}
+                          placeholder="987 654 321"
+                        />
+                        <TextField
+                          label="Titular de Plin"
+                          value={funnel.payment?.plinName}
+                          onChange={(v) => updatePath('payment.plinName', v)}
+                          placeholder="Nombre del titular"
+                        />
+                      </div>
+                      <TextField
+                        label="URL del QR de Plin (Opcional)"
+                        value={funnel.payment?.plinQrUrl}
+                        onChange={(v) => updatePath('payment.plinQrUrl', v)}
+                        placeholder="https://..."
+                      />
+                    </div>
+                  </div>
+                )}
 
                 {funnel.payment?.mode === 'hotmart' && (
                   <div className="bg-orange-50/80 border border-orange-200 rounded-2xl p-4 space-y-3">
