@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { X, Copy, Check, ShieldCheck, Smartphone, ExternalLink, Clock, RefreshCw } from 'lucide-react';
+import { X, Copy, Check, ShieldCheck, Smartphone, ExternalLink, Clock, RefreshCw, Download } from 'lucide-react';
 import { buildHotmartCheckoutUrl } from '../utils/media.js';
 
 export default function YapeCheckoutModal({
@@ -174,6 +174,33 @@ export default function YapeCheckoutModal({
       setTimeout(() => setCopied(false), 2000);
     } catch {
       // Fallback
+    }
+  };
+
+  const handleDownloadQr = async (qrUrl) => {
+    if (!qrUrl) return;
+    try {
+      if (qrUrl.startsWith('data:')) {
+        const a = document.createElement('a');
+        a.href = qrUrl;
+        a.download = `QR-Pago-${autoOrder?.orderCode || 'Yape-Plin'}.png`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        return;
+      }
+      const res = await fetch(qrUrl);
+      const blob = await res.blob();
+      const blobUrl = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = blobUrl;
+      a.download = `QR-Pago-${autoOrder?.orderCode || 'Yape-Plin'}.png`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 2000);
+    } catch {
+      window.open(qrUrl, '_blank', 'noopener,noreferrer');
     }
   };
 
@@ -506,39 +533,67 @@ export default function YapeCheckoutModal({
                     </p>
                   </div>
 
-                  {/* Shared QR + Number for Yape & Plin */}
+                  {/* QR-Only Display (NO phone number shown in AutoPay) + Fluorescent Download QR + 2-Step Visual Guide */}
                   {(() => {
-                    const chNum = payment?.yapeNumber || payment?.plinNumber || '';
                     const chName = payment?.yapeName || payment?.plinName || '';
                     const chQr = payment?.yapeQrUrl || payment?.plinQrUrl || '';
-                    const cleanChNum = chNum.replace(/\s+/g, '');
                     return (
-                      <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3 space-y-2.5 text-center">
-                        {chQr && (
-                          <img
-                            src={chQr}
-                            alt="QR Yape / Plin"
-                            className="w-36 h-36 object-contain mx-auto rounded-lg bg-white p-1.5 border border-slate-200"
-                          />
-                        )}
-                        <div className="flex items-center justify-between bg-white rounded-xl px-3 py-2 border border-slate-200 text-left">
-                          <div>
-                            <p className="text-[10px] text-slate-500 font-semibold">
-                              Yape / Plin • {chName}
+                      <div className="space-y-3">
+                        <div className="bg-slate-50 border-2 border-purple-200 rounded-2xl p-3.5 text-center space-y-3">
+                          {chQr ? (
+                            <div className="inline-block bg-white p-2 rounded-2xl border border-slate-200 shadow-sm">
+                              <img
+                                src={chQr}
+                                alt="QR Yape / Plin"
+                                className="w-40 h-40 object-contain mx-auto rounded-lg"
+                              />
+                            </div>
+                          ) : (
+                            <div className="w-40 h-40 mx-auto bg-slate-200 rounded-xl flex items-center justify-center text-xs text-slate-500">
+                              Sin QR configurado
+                            </div>
+                          )}
+
+                          {chName && (
+                            <p className="text-xs font-bold text-slate-700">
+                              Titular verificado: <span className="text-slate-900 font-black">{chName}</span>
                             </p>
-                            <p className="text-sm font-black text-slate-900">{chNum}</p>
+                          )}
+
+                          {/* Big Fluorescent Download QR Button */}
+                          {chQr && (
+                            <button
+                              type="button"
+                              onClick={() => handleDownloadQr(chQr)}
+                              className="w-full py-3.5 px-4 rounded-2xl bg-gradient-to-r from-[#00F5A0] via-[#00E5B8] to-[#00D9F5] hover:brightness-105 text-slate-950 font-black text-sm shadow-[0_0_24px_rgba(0,229,184,0.6)] border-2 border-white flex items-center justify-center gap-2 transition transform active:scale-[0.98] cursor-pointer"
+                            >
+                              <Download className="w-5 h-5 stroke-[2.5]" />
+                              <span>DESCARGAR QR A MI GALERÍA</span>
+                            </button>
+                          )}
+                        </div>
+
+                        {/* Fluorescent 2-Step Visual Instruction */}
+                        <div className="rounded-2xl p-3.5 bg-gradient-to-br from-[#9D00FF] via-[#742384] to-[#E100FF] text-white shadow-[0_0_20px_rgba(157,0,255,0.35)] border border-fuchsia-300/60 space-y-2.5">
+                          <p className="text-[11px] font-black uppercase tracking-wider text-amber-300 text-center">
+                            ⚡ ¿Cómo pagar en 2 pasos fáciles?
+                          </p>
+                          <div className="grid grid-cols-1 gap-2">
+                            <div className="flex items-center gap-2.5 bg-black/25 rounded-xl p-2.5 border border-white/15">
+                              <img src="/logos/step-download.png" alt="Paso 1" className="w-8 h-8 object-contain shrink-0" />
+                              <div className="text-xs leading-snug">
+                                <span className="font-black text-[#00F5A0]">1. Descarga el QR:</span>{' '}
+                                <span className="text-white/95">Toca el botón celeste de arriba para guardarlo en tu galería.</span>
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-2.5 bg-black/25 rounded-xl p-2.5 border border-white/15">
+                              <img src="/logos/step-phone.png" alt="Paso 2" className="w-8 h-8 object-contain shrink-0" />
+                              <div className="text-xs leading-snug">
+                                <span className="font-black text-amber-300">2. Abre Yape / Plin:</span>{' '}
+                                <span className="text-white/95">Toca <strong>Escanear QR</strong>, súbelo desde tu galería e ingresa el <strong>monto exacto rojo</strong>.</span>
+                              </div>
+                            </div>
                           </div>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              navigator.clipboard?.writeText(cleanChNum || chNum);
-                              setCopied(true);
-                              setTimeout(() => setCopied(false), 2000);
-                            }}
-                            className="px-2.5 py-1 rounded-lg bg-slate-900 text-white text-xs font-bold cursor-pointer"
-                          >
-                            {copied ? '¡Copiado!' : 'Copiar'}
-                          </button>
                         </div>
                       </div>
                     );
