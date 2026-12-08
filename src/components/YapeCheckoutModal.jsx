@@ -13,6 +13,7 @@ export default function YapeCheckoutModal({
   const [copied, setCopied] = useState(false);
   const [copiedAmount, setCopiedAmount] = useState(false);
   const [customerEmail, setCustomerEmail] = useState('');
+  const [emailError, setEmailError] = useState('');
   const [emailConsent, setEmailConsent] = useState(true);
   const [activeMethod, setActiveMethod] = useState('yape');
   const [autoChannel, setAutoChannel] = useState('yape');
@@ -21,6 +22,9 @@ export default function YapeCheckoutModal({
   const [autoSecondsLeft, setAutoSecondsLeft] = useState(300);
   const [autoVerified, setAutoVerified] = useState(false);
   const [autoDeliveryUrl, setAutoDeliveryUrl] = useState('');
+
+  const isValidGmail = (val) => /^[^\s@]+@gmail\.com$/i.test(String(val || '').trim());
+  const gmailOk = isValidGmail(customerEmail);
 
   const isAutoMode = funnel?.payment?.mode === 'auto';
 
@@ -157,7 +161,13 @@ export default function YapeCheckoutModal({
     return `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
   };
 
-  const handleProofClick = () => {
+  const handleProofClick = (e) => {
+    if (!gmailOk) {
+      if (e && e.preventDefault) e.preventDefault();
+      setEmailError('⚠️ Ingresa tu correo @gmail.com para poder entregarte el producto.');
+      return;
+    }
+    setEmailError('');
     if (!isPreview) {
       fetch('/api/orders', {
         method: 'POST',
@@ -305,7 +315,52 @@ export default function YapeCheckoutModal({
                     </strong>{' '}
                     para <strong>{autoOrder?.productName}</strong>.
                   </p>
-                  {autoDeliveryUrl ? (
+                  {!gmailOk ? (
+                    <div className="bg-white rounded-xl p-3.5 border border-amber-300 space-y-2.5 text-left">
+                      <p className="text-xs font-extrabold text-amber-900">
+                        📌 Ingresa tu correo @gmail.com (obligatorio) para desbloquear la entrega:
+                      </p>
+                      <div className="relative flex items-center">
+                        <img
+                          src="/logos/gmail.svg"
+                          alt=""
+                          className="w-4 h-4 absolute left-3.5 pointer-events-none opacity-80"
+                        />
+                        <input
+                          type="email"
+                          required
+                          value={customerEmail}
+                          onChange={(e) => {
+                            setCustomerEmail(e.target.value);
+                            setEmailError('');
+                          }}
+                          placeholder="tucorreo@gmail.com"
+                          className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-amber-300 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-600 bg-white"
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!isValidGmail(customerEmail)) {
+                            setEmailError('⚠️ Debe ser un correo válido terminado en @gmail.com');
+                            return;
+                          }
+                          setEmailError('');
+                          if (!isPreview && autoOrder?.orderCode) {
+                            fetch(`/api/autopay/order/${encodeURIComponent(autoOrder.orderCode)}`, {
+                              method: 'PATCH',
+                              headers: { 'Content-Type': 'application/json' },
+                              body: JSON.stringify({ customerEmail: customerEmail.trim(), emailConsent }),
+                            }).catch(() => {});
+                          }
+                        }}
+                        className="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs cursor-pointer"
+                      >
+                        Confirmar correo Gmail y recibir producto
+                      </button>
+                      {emailError && <p className="text-[11px] font-bold text-rose-600">{emailError}</p>}
+                    </div>
+                  ) : autoDeliveryUrl ? (
                     <a
                       href={autoDeliveryUrl}
                       target="_blank"
@@ -317,7 +372,7 @@ export default function YapeCheckoutModal({
                     </a>
                   ) : (
                     <p className="text-xs font-bold text-emerald-700 bg-white rounded-xl p-3 border border-emerald-200">
-                      Tu acceso está siendo entregado automáticamente. Revisa tu correo o contáctanos si necesitas ayuda.
+                      Tu acceso está siendo entregado a <strong>{customerEmail}</strong>. Revisa tu bandeja de Gmail.
                     </p>
                   )}
                 </div>
@@ -478,29 +533,43 @@ export default function YapeCheckoutModal({
                     );
                   })()}
 
-                  {/* Customer Email for Auto Delivery & Remarketing */}
-                  <div className="relative flex items-center">
-                    <img
-                      src="/logos/gmail.svg"
-                      alt=""
-                      className="w-4 h-4 absolute left-3.5 pointer-events-none opacity-80"
-                    />
-                    <input
-                      type="email"
-                      value={customerEmail}
-                      onChange={(e) => setCustomerEmail(e.target.value)}
-                      onBlur={() => {
-                        if (!isPreview && autoOrder?.orderCode && customerEmail.trim()) {
-                          fetch(`/api/autopay/order/${encodeURIComponent(autoOrder.orderCode)}`, {
-                            method: 'PATCH',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({ customerEmail: customerEmail.trim(), emailConsent }),
-                          }).catch(() => {});
-                        }
-                      }}
-                      placeholder="Tu correo para recibir respaldo (opcional)"
-                      className="w-full pl-10 pr-3.5 py-2 rounded-xl border border-slate-300 text-xs focus:outline-none focus:ring-2 focus:ring-[#742384] bg-white"
-                    />
+                  {/* Mandatory Gmail Input for Auto Delivery & Remarketing */}
+                  <div className="bg-purple-50/70 border border-purple-200 rounded-xl p-2.5 space-y-1.5">
+                    <label className="block text-[11px] font-extrabold text-slate-800">
+                      Correo @gmail.com <span className="text-rose-600">* (Obligatorio para entrega)</span>
+                    </label>
+                    <div className="relative flex items-center">
+                      <img
+                        src="/logos/gmail.svg"
+                        alt=""
+                        className="w-4 h-4 absolute left-3.5 pointer-events-none opacity-80"
+                      />
+                      <input
+                        type="email"
+                        required
+                        value={customerEmail}
+                        onChange={(e) => {
+                          setCustomerEmail(e.target.value);
+                          setEmailError('');
+                        }}
+                        onBlur={() => {
+                          if (!isPreview && autoOrder?.orderCode && isValidGmail(customerEmail)) {
+                            fetch(`/api/autopay/order/${encodeURIComponent(autoOrder.orderCode)}`, {
+                              method: 'PATCH',
+                              headers: { 'Content-Type': 'application/json' },
+                              body: JSON.stringify({ customerEmail: customerEmail.trim(), emailConsent }),
+                            }).catch(() => {});
+                          }
+                        }}
+                        placeholder="tucorreo@gmail.com"
+                        className="w-full pl-10 pr-3.5 py-2 rounded-xl border border-purple-200 text-xs focus:outline-none focus:ring-2 focus:ring-[#742384] bg-white"
+                      />
+                    </div>
+                    {!gmailOk && customerEmail.trim().length > 0 && (
+                      <p className="text-[10px] font-bold text-rose-600">
+                        Debe terminar en @gmail.com para recibir tu entrega.
+                      </p>
+                    )}
                   </div>
 
                   {/* Waiting / Expired Status */}
@@ -657,7 +726,7 @@ export default function YapeCheckoutModal({
                 <div className="flex items-center gap-2">
                   <img src="/logos/gmail.svg" alt="Correo" className="w-5 h-5 shrink-0" />
                   <span className="text-xs font-extrabold text-slate-800">
-                    Paso final: Recibe tu acceso y envía tu captura
+                    Paso final: Tu Gmail <span className="text-rose-600">* (obligatorio para entrega)</span>
                   </span>
                 </div>
               </div>
@@ -670,12 +739,21 @@ export default function YapeCheckoutModal({
                 />
                 <input
                   type="email"
+                  required
                   value={customerEmail}
-                  onChange={(e) => setCustomerEmail(e.target.value)}
-                  placeholder="Tu correo (ej. nombre@gmail.com)"
+                  onChange={(e) => {
+                    setCustomerEmail(e.target.value);
+                    setEmailError('');
+                  }}
+                  placeholder="tucorreo@gmail.com"
                   className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-purple-200 text-sm focus:outline-none focus:ring-2 focus:ring-[#742384] bg-white shadow-sm"
                 />
               </div>
+              {emailError && (
+                <p className="text-xs font-bold text-rose-600 bg-rose-50 border border-rose-200 rounded-lg px-2.5 py-1.5">
+                  {emailError}
+                </p>
+              )}
 
               <label className="flex items-center gap-2 text-[11px] text-slate-600 cursor-pointer select-none">
                 <input
