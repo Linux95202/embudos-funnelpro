@@ -775,9 +775,10 @@ async function checkAndConfirmOrder(orderCode) {
   let extMessage = '';
 
   if (!ext.skipped && ext.data) {
-    extStatus = String(ext.data.status || (ext.data.verified ? 'ACCEPTED' : 'PENDING')).toUpperCase();
-    extVerified = extStatus === 'ACCEPTED' && ext.data.verified === true;
-    extMessage = ext.data.message || ext.data.error || '';
+    const payload = ext.data.order || ext.data;
+    extStatus = String(payload.status || (payload.verified ? 'ACCEPTED' : 'PENDING')).toUpperCase();
+    extVerified = extStatus === 'ACCEPTED' && payload.verified === true;
+    extMessage = payload.message || payload.error || ext.data.message || ext.data.error || '';
     if (extVerified) {
       orders[idx].status = 'pagado_auto';
       orders[idx].verifiedAt = new Date().toISOString();
@@ -801,6 +802,7 @@ async function checkAndConfirmOrder(orderCode) {
 // AutoPay: Poll payment verification status (queries verificador-de-pago.vercel.app)
 app.get('/api/autopay/status/:orderCode', async (req, res) => {
   try {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
     const result = await checkAndConfirmOrder(req.params.orderCode);
     if (result.notFound) return res.status(404).json({ error: 'Orden no encontrada' });
     res.json(result);

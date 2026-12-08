@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { X, Copy, Check, ShieldCheck, Smartphone, ExternalLink, Clock, RefreshCw, Download } from 'lucide-react';
 import { buildHotmartCheckoutUrl } from '../utils/media.js';
 
@@ -107,28 +107,37 @@ export default function YapeCheckoutModal({
     return () => clearInterval(interval);
   }, [isOpen, isAutoMode, autoOrder, autoVerified]);
 
-  // Auto-verification polling every 4 seconds
+  const onProofClickRef = useRef(onProofClick);
+  onProofClickRef.current = onProofClick;
+
+  // Auto-verification polling every 4 seconds (does NOT reset on timer ticks)
   useEffect(() => {
-    if (!isOpen || !isAutoMode || !autoOrder?.orderCode || isPreview || autoVerified || autoSecondsLeft <= 0) {
+    if (!isOpen || !isAutoMode || !autoOrder?.orderCode || isPreview || autoVerified) {
       return;
     }
-    const poll = setInterval(async () => {
+
+    const checkStatus = async () => {
+      if (autoOrder.expiresAt && Date.now() > autoOrder.expiresAt) return;
       try {
-        const res = await fetch(`/api/autopay/status/${encodeURIComponent(autoOrder.orderCode)}`);
+        const res = await fetch(`/api/autopay/status/${encodeURIComponent(autoOrder.orderCode)}`, {
+          cache: 'no-store',
+        });
         if (!res.ok) return;
         const data = await res.json();
         if (data.status === 'ACCEPTED' && data.verified === true) {
           setAutoVerified(true);
           setAutoNotice('');
           if (data.deliveryUrl) setAutoDeliveryUrl(data.deliveryUrl);
-          if (onProofClick) onProofClick();
+          if (onProofClickRef.current) onProofClickRef.current();
         }
       } catch {
         // Ignore transient poll errors
       }
-    }, 4000);
+    };
+
+    const poll = setInterval(checkStatus, 4000);
     return () => clearInterval(poll);
-  }, [isOpen, isAutoMode, autoOrder?.orderCode, isPreview, autoVerified, autoSecondsLeft, onProofClick]);
+  }, [isOpen, isAutoMode, autoOrder?.orderCode, autoOrder?.expiresAt, isPreview, autoVerified]);
 
   const handleManualConfirm = async () => {
     if (!autoOrder?.orderCode || isPreview) return;
