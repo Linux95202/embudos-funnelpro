@@ -907,29 +907,6 @@ export default function FunnelEditor() {
                       onChange={(v) => updatePath('payment.autoDeliveryUrl', v)}
                       placeholder="https://drive.google.com/... o link de descarga"
                     />
-                    <div className="pt-2 border-t border-emerald-200 space-y-3">
-                      <p className="text-xs font-black text-slate-800">Datos de Plin (además de Yape abajo)</p>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <TextField
-                          label="Número de Plin"
-                          value={funnel.payment?.plinNumber}
-                          onChange={(v) => updatePath('payment.plinNumber', v)}
-                          placeholder="987 654 321"
-                        />
-                        <TextField
-                          label="Titular de Plin"
-                          value={funnel.payment?.plinName}
-                          onChange={(v) => updatePath('payment.plinName', v)}
-                          placeholder="Nombre del titular"
-                        />
-                      </div>
-                      <TextField
-                        label="URL del QR de Plin (Opcional)"
-                        value={funnel.payment?.plinQrUrl}
-                        onChange={(v) => updatePath('payment.plinQrUrl', v)}
-                        placeholder="https://..."
-                      />
-                    </div>
                   </div>
                 )}
 

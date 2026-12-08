@@ -330,26 +330,45 @@ export default function YapeCheckoutModal({
 
           {currentTab === 'auto' ? (
             <div className="space-y-3.5">
-              {/* AutoPay Verified Success State */}
+              {/* AutoPay Verified Success State with Celebration & Delivery Animation */}
               {autoVerified ? (
-                <div className="bg-emerald-50 border-2 border-emerald-400 rounded-2xl p-5 text-center space-y-3">
-                  <div className="w-14 h-14 rounded-full bg-emerald-500 text-white flex items-center justify-center mx-auto text-2xl font-black shadow-lg">
-                    ✓
+                <div className="animate-bounce-in bg-gradient-to-br from-emerald-50 via-white to-teal-50 border-2 border-emerald-400 rounded-3xl p-5 text-center space-y-3.5 shadow-xl relative overflow-hidden">
+                  <div className="flex items-center justify-center gap-3">
+                    <img
+                      src="/logos/delivery-party.png"
+                      alt="Pago verificado"
+                      className="w-16 h-16 object-contain drop-shadow-md animate-bounce"
+                    />
+                    <img
+                      src="/logos/delivery-gift.png"
+                      alt="Entrega automática"
+                      className="w-14 h-14 object-contain drop-shadow-md"
+                    />
                   </div>
-                  <h4 className="font-black text-lg text-emerald-900">
-                    ¡Pago Aceptado en Automático!
-                  </h4>
-                  <p className="text-xs text-emerald-800">
-                    Pedido <strong>{autoOrder?.orderCode}</strong> confirmado por{' '}
-                    <strong>
-                      {currency} {autoOrder?.exactAmount?.toFixed(2)}
-                    </strong>{' '}
-                    para <strong>{autoOrder?.productName}</strong>.
-                  </p>
+
+                  <div className="space-y-1">
+                    <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-emerald-600 text-white text-[10px] font-black uppercase tracking-wider shadow-sm">
+                      ✓ Pago Aceptado en Automático
+                    </span>
+                    <h4 className="font-black text-xl text-emerald-950 leading-tight pt-1">
+                      ¡Tu producto ya está listo!
+                    </h4>
+                  </div>
+
+                  <div className="bg-white/90 border border-emerald-200 rounded-2xl p-3 text-xs text-slate-700 space-y-1">
+                    <p>
+                      Pedido <strong className="font-mono text-emerald-800">{autoOrder?.orderCode}</strong> •{' '}
+                      <strong className="text-slate-900">
+                        {currency} {autoOrder?.exactAmount?.toFixed(2)}
+                      </strong>
+                    </p>
+                    <p className="font-bold text-slate-900 line-clamp-2">{autoOrder?.productName}</p>
+                  </div>
+
                   {!gmailOk ? (
-                    <div className="bg-white rounded-xl p-3.5 border border-amber-300 space-y-2.5 text-left">
+                    <div className="bg-white rounded-2xl p-3.5 border-2 border-amber-300 space-y-2.5 text-left shadow-sm">
                       <p className="text-xs font-extrabold text-amber-900">
-                        📌 Ingresa tu correo @gmail.com (obligatorio) para desbloquear la entrega:
+                        📌 Ingresa tu correo @gmail.com (obligatorio) para desbloquear tu entrega:
                       </p>
                       <div className="relative flex items-center">
                         <img
@@ -396,14 +415,15 @@ export default function YapeCheckoutModal({
                       href={autoDeliveryUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center justify-center gap-2 w-full py-3.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-sm shadow-lg"
+                      className="btn-glow-whatsapp inline-flex items-center justify-center gap-2.5 w-full py-4 px-5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:brightness-110 text-white font-black text-sm shadow-lg"
                     >
+                      <img src="/logos/delivery-gift.png" alt="" className="w-6 h-6 object-contain" />
                       <span>Acceder / Descargar mi producto ahora</span>
                       <ExternalLink className="w-4 h-4" />
                     </a>
                   ) : (
-                    <p className="text-xs font-bold text-emerald-700 bg-white rounded-xl p-3 border border-emerald-200">
-                      Tu acceso está siendo entregado a <strong>{customerEmail}</strong>. Revisa tu bandeja de Gmail.
+                    <p className="text-xs font-bold text-emerald-800 bg-white rounded-2xl p-3.5 border border-emerald-200">
+                      🎁 Tu acceso ha sido enviado automáticamente a <strong>{customerEmail}</strong>. Revisa tu bandeja de Gmail.
                     </p>
                   )}
                 </div>
