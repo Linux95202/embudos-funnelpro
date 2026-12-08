@@ -574,10 +574,13 @@ export default function YapeCheckoutModal({
                     </p>
                   </div>
 
-                  {/* QR-Only Display + Fluorescent Download QR + Compact 2-Step Visual Guide */}
+                  {/* QR Display + Optional Number (controlled by autoShowNumber switch) + Fluorescent Download QR */}
                   {(() => {
-                    const chName = payment?.yapeName || payment?.plinName || '';
-                    const chQr = payment?.yapeQrUrl || payment?.plinQrUrl || '';
+                    const chName = payment?.autoName || payment?.yapeName || payment?.plinName || '';
+                    const chNum = payment?.autoNumber || payment?.yapeNumber || payment?.plinNumber || '';
+                    const chQr = payment?.autoQrUrl || payment?.yapeQrUrl || payment?.plinQrUrl || '';
+                    const showNum = Boolean(payment?.autoShowNumber) && Boolean(chNum);
+                    const cleanChNum = chNum.replace(/\s+/g, '');
                     return (
                       <div className="space-y-2.5">
                         <div className="bg-slate-50 border border-purple-200 rounded-2xl p-3 text-center space-y-2">
@@ -614,6 +617,28 @@ export default function YapeCheckoutModal({
                               )}
                             </div>
                           </div>
+
+                          {showNum && (
+                            <div className="flex items-center justify-between bg-white rounded-xl px-3 py-2 border border-slate-200 text-left">
+                              <div>
+                                <p className="text-[10px] text-slate-500 font-semibold">
+                                  Número Yape / Plin
+                                </p>
+                                <p className="text-sm font-black text-slate-900">{chNum}</p>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  navigator.clipboard?.writeText(cleanChNum || chNum);
+                                  setCopied(true);
+                                  setTimeout(() => setCopied(false), 2000);
+                                }}
+                                className="px-2.5 py-1 rounded-lg bg-slate-900 text-white text-xs font-bold cursor-pointer"
+                              >
+                                {copied ? '¡Copiado!' : 'Copiar'}
+                              </button>
+                            </div>
+                          )}
                         </div>
 
                         {/* Compact Fluorescent 2-Step Visual Instruction */}

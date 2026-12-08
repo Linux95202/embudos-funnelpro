@@ -20,6 +20,7 @@ import {
   LogOut,
   KeyRound,
   ShieldCheck,
+  QrCode,
 } from 'lucide-react';
 
 export default function Dashboard() {
@@ -38,6 +39,16 @@ export default function Dashboard() {
   const [autoPayConfig, setAutoPayConfig] = useState({ configured: false, apiKey: '', apiSecretMasked: '', hasSecret: false, providerName: 'Verificación Automática Yape / Plin' });
   const [autoApiSecret, setAutoApiSecret] = useState('');
   const [autoPayMsg, setAutoPayMsg] = useState('');
+  const [qrDefaults, setQrDefaults] = useState({
+    yapeQrUrl: '',
+    yapeNumber: '',
+    yapeName: '',
+    autoQrUrl: '',
+    autoNumber: '',
+    autoName: '',
+    autoShowNumber: false,
+  });
+  const [qrDefaultsMsg, setQrDefaultsMsg] = useState('');
   const [activeView, setActiveView] = useState('funnels');
   const [loading, setLoading] = useState(true);
   const [copiedId, setCopiedId] = useState(null);
@@ -49,18 +60,20 @@ export default function Dashboard() {
 
   const loadFunnels = async () => {
     try {
-      const [fRes, oRes, eRes, sRes, aRes] = await Promise.all([
+      const [fRes, oRes, eRes, sRes, aRes, qRes] = await Promise.all([
         fetch('/api/funnels'),
         fetch('/api/orders'),
         fetch('/api/remarketing/emails'),
         fetch('/api/remarketing/smtp'),
         fetch('/api/autopay/config'),
+        fetch('/api/payment-defaults'),
       ]);
       const fData = await fRes.json();
       const oData = await oRes.json();
       const eData = await eRes.json();
       const sData = await sRes.json();
       const aData = await aRes.json();
+      const qData = await qRes.json();
       const funnelsArr = Array.isArray(fData) ? fData : [];
       const emailsArr = Array.isArray(eData) ? eData : [];
       setFunnels(funnelsArr);
@@ -69,6 +82,7 @@ export default function Dashboard() {
       setSelectedEmails(emailsArr.map((x) => x.email));
       if (sData) setSmtpConfig(sData);
       if (aData && !aData.error) setAutoPayConfig(aData);
+      if (qData && !qData.error) setQrDefaults(qData);
     } catch (err) {
       console.error(err);
     } finally {
@@ -153,6 +167,22 @@ export default function Dashboard() {
       setAutoPayMsg('✅ API Key y API Secret guardados correctamente.');
     } else {
       setAutoPayMsg(`⚠️ ${data.error || 'Error al guardar'}`);
+    }
+  };
+
+  const handleSaveQrDefaults = async (e) => {
+    e.preventDefault();
+    setQrDefaultsMsg('');
+    const res = await fetch('/api/payment-defaults', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(qrDefaults),
+    });
+    if (res.ok) {
+      setQrDefaultsMsg('✅ QR, números y nombres predeterminados guardados correctamente.');
+      setTimeout(() => setQrDefaultsMsg(''), 4000);
+    } else {
+      setQrDefaultsMsg('⚠️ Error al guardar configuración.');
     }
   };
 
@@ -377,9 +407,180 @@ export default function Dashboard() {
             <KeyRound className="w-3.5 h-3.5" />
             <span>Verificación Automática</span>
           </button>
+          <button
+            onClick={() => setActiveView('qrdefaults')}
+            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition cursor-pointer ${
+              activeView === 'qrdefaults'
+                ? 'bg-[#742384] text-white shadow'
+                : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50'
+            }`}
+          >
+            <QrCode className="w-3.5 h-3.5" />
+            <span>Config. QR (Yape / Auto)</span>
+          </button>
         </div>
 
-        {activeView === 'autopay' ? (
+        {activeView === 'qrdefaults' ? (
+          <form onSubmit={handleSaveQrDefaults} className="space-y-6">
+            <div className="bg-purple-50 border border-purple-200 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="font-black text-base text-slate-900">
+                  QR y Datos Predeterminados (Solo Yape y Pago Automático)
+                </h2>
+                <p className="text-xs text-slate-600 mt-0.5">
+                  Al crear un nuevo embudo o elegir uno de estos 2 métodos en el editor, se cargarán automáticamente estos datos (Hotmart no se toca).
+                </p>
+              </div>
+              <button
+                type="submit"
+                className="px-5 py-2.5 rounded-xl bg-[#742384] hover:bg-[#5e1b6b] text-white font-bold text-xs shadow cursor-pointer"
+              >
+                Guardar Configuración de QR
+              </button>
+            </div>
+
+            {qrDefaultsMsg && (
+              <div className="text-xs font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-4 py-2.5 rounded-xl">
+                {qrDefaultsMsg}
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              {/* Card 1: Pago vía Yape */}
+              <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
+                <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                  <div>
+                    <h3 className="font-black text-sm text-slate-900">🟣 Pago vía Yape (Manual)</h3>
+                    <p className="text-[11px] text-slate-500">Se usa cuando eliges "Solo Yape" en un embudo</p>
+                  </div>
+                  <img src="/logos/yape.png" alt="Yape" className="w-8 h-8 rounded-lg object-cover" />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">URL de la imagen QR (Yape)</label>
+                  <input
+                    type="text"
+                    value={qrDefaults.yapeQrUrl}
+                    onChange={(e) => setQrDefaults({ ...qrDefaults, yapeQrUrl: e.target.value })}
+                    placeholder="https://..."
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs focus:outline-none focus:ring-2 focus:ring-[#742384]"
+                  />
+                </div>
+
+                {qrDefaults.yapeQrUrl && (
+                  <div className="bg-slate-50 p-2 rounded-xl border border-slate-200 inline-block">
+                    <img src={qrDefaults.yapeQrUrl} alt="Preview QR Yape" className="w-24 h-24 object-contain" />
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Número de Yape</label>
+                    <input
+                      type="text"
+                      value={qrDefaults.yapeNumber}
+                      onChange={(e) => setQrDefaults({ ...qrDefaults, yapeNumber: e.target.value })}
+                      placeholder="987 654 321"
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Nombre del titular</label>
+                    <input
+                      type="text"
+                      value={qrDefaults.yapeName}
+                      onChange={(e) => setQrDefaults({ ...qrDefaults, yapeName: e.target.value })}
+                      placeholder="Nombre completo"
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Card 2: Pago en Automático */}
+              <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
+                <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                  <div>
+                    <h3 className="font-black text-sm text-slate-900">⚡ Pago en Automático</h3>
+                    <p className="text-[11px] text-slate-500">Se usa cuando eliges "Pago Automático" en un embudo</p>
+                  </div>
+                  <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+                    Yape / Plin
+                  </span>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">URL de la imagen QR (Pago Automático)</label>
+                  <input
+                    type="text"
+                    value={qrDefaults.autoQrUrl}
+                    onChange={(e) => setQrDefaults({ ...qrDefaults, autoQrUrl: e.target.value })}
+                    placeholder="https://..."
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                  />
+                </div>
+
+                {qrDefaults.autoQrUrl && (
+                  <div className="bg-slate-50 p-2 rounded-xl border border-slate-200 inline-block">
+                    <img src={qrDefaults.autoQrUrl} alt="Preview QR Auto" className="w-24 h-24 object-contain" />
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Número de pago</label>
+                    <input
+                      type="text"
+                      value={qrDefaults.autoNumber}
+                      onChange={(e) => setQrDefaults({ ...qrDefaults, autoNumber: e.target.value })}
+                      placeholder="987 654 321"
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">Nombre del titular</label>
+                    <input
+                      type="text"
+                      value={qrDefaults.autoName}
+                      onChange={(e) => setQrDefaults({ ...qrDefaults, autoName: e.target.value })}
+                      placeholder="Nombre completo"
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
+                    />
+                  </div>
+                </div>
+
+                {/* Switch: Show phone number in Pago Automático */}
+                <label className="flex items-center justify-between gap-3 bg-slate-50 border border-slate-200 rounded-xl p-3 cursor-pointer">
+                  <div>
+                    <span className="block text-xs font-extrabold text-slate-800">
+                      Mostrar número de pago en Pago Automático
+                    </span>
+                    <span className="block text-[11px] text-slate-500">
+                      Encendido: muestra el número + botón copiar. Apagado: solo QR descargable.
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={Boolean(qrDefaults.autoShowNumber)}
+                    onClick={() =>
+                      setQrDefaults((prev) => ({ ...prev, autoShowNumber: !prev.autoShowNumber }))
+                    }
+                    className={`relative inline-flex h-6 w-11 shrink-0 rounded-full border-2 border-transparent transition-colors cursor-pointer ${
+                      qrDefaults.autoShowNumber ? 'bg-emerald-600' : 'bg-slate-300'
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${
+                        qrDefaults.autoShowNumber ? 'translate-x-5' : 'translate-x-0'
+                      }`}
+                    />
+                  </button>
+                </label>
+              </div>
+            </div>
+          </form>
+        ) : activeView === 'autopay' ? (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             {/* Left: API Key & API Secret Form */}
             <form

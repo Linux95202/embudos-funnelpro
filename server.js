@@ -70,6 +70,7 @@ const ORDERS_FILE = path.join(DATA_DIR, 'orders.json');
 const SMTP_FILE = path.join(DATA_DIR, 'smtp.json');
 const UNSUB_FILE = path.join(DATA_DIR, 'unsubscribed.json');
 const AUTOPAY_FILE = path.join(DATA_DIR, 'autopay.json');
+const PAYMENT_DEFAULTS_FILE = path.join(DATA_DIR, 'payment-defaults.json');
 
 app.use(cors());
 app.use(express.json({ limit: '10mb' }));
@@ -225,6 +226,24 @@ async function writeAutoPayConfig(cfg) {
   fs.writeFileSync(AUTOPAY_FILE, JSON.stringify(cfg, null, 2), 'utf-8');
 }
 
+async function readPaymentDefaults() {
+  if (HAS_SUPABASE) {
+    const val = await sbGet('payment_defaults', {});
+    return val && Object.keys(val).length > 0 ? val : {};
+  }
+  if (!fs.existsSync(PAYMENT_DEFAULTS_FILE)) return {};
+  return JSON.parse(fs.readFileSync(PAYMENT_DEFAULTS_FILE, 'utf-8'));
+}
+
+async function writePaymentDefaults(cfg) {
+  if (HAS_SUPABASE) {
+    await sbSet('payment_defaults', cfg);
+    return;
+  }
+  ensureDataFile();
+  fs.writeFileSync(PAYMENT_DEFAULTS_FILE, JSON.stringify(cfg, null, 2), 'utf-8');
+}
+
 const VERIFICADOR_BASE_URL = (process.env.VERIFICADOR_BASE_URL || 'https://verificador-de-pago.vercel.app').replace(/\/+$/, '');
 
 // Binance-style HMAC-SHA256 signed request to verificador-de-pago.vercel.app (Server-side only)
@@ -357,10 +376,10 @@ app.get('/api/funnels/:id', requireAdmin, async (req, res) => {
   }
 });
 
-// Create new funnel (admin)
+// Create new funnel (admin, auto-applies saved Yape / AutoPay QR defaults)
 app.post('/api/funnels', requireAdmin, async (req, res) => {
   try {
-    const funnels = await readFunnels();
+    const [funnels, defaults] = await Promise.all([readFunnels(), readPaymentDefaults()]);
     const payload = req.body || {};
     let baseSlug = sanitizeSlug(payload.slug || payload.name || 'nuevo-embudo') || 'embudo';
     let slug = baseSlug;
@@ -369,7 +388,7 @@ app.post('/api/funnels', requireAdmin, async (req, res) => {
       slug = `${baseSlug}-${counter++}`;
     }
 
-    const newFunnel = createDefaultFunnel({
+    const baseFunnel = createDefaultFunnel({
       ...payload,
       id: `fnl_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
       slug,
@@ -377,6 +396,21 @@ app.post('/api/funnels', requireAdmin, async (req, res) => {
       updatedAt: new Date().toISOString(),
       stats: { views: 0, buyClicks: 0, proofClicks: 0 },
     });
+
+    if (defaults && Object.keys(defaults).length > 0) {
+      baseFunnel.payment = {
+        ...baseFunnel.payment,
+        yapeQrUrl: defaults.yapeQrUrl || baseFunnel.payment.yapeQrUrl,
+        yapeNumber: defaults.yapeNumber || baseFunnel.payment.yapeNumber,
+        yapeName: defaults.yapeName || baseFunnel.payment.yapeName,
+        autoQrUrl: defaults.autoQrUrl || '',
+        autoNumber: defaults.autoNumber || '',
+        autoName: defaults.autoName || '',
+        autoShowNumber: Boolean(defaults.autoShowNumber),
+      };
+    }
+
+    const newFunnel = baseFunnel;
 
     funnels.unshift(newFunnel);
     await writeFunnels(funnels);
@@ -573,6 +607,44 @@ app.post('/api/webhooks/hotmart', async (req, res) => {
     res.json({ ok: true, recorded: true, transaction: txId });
   } catch (err) {
     res.status(500).json({ error: 'Error procesando webhook de Hotmart', details: err.message });
+  }
+});
+
+// Payment Defaults (QR URL, Number, Name for Yape & AutoPay + showNumber switch)
+app.get('/api/payment-defaults', requireAdmin, async (req, res) => {
+  try {
+    const defaults = await readPaymentDefaults();
+    res.json({
+      yapeQrUrl: defaults.yapeQrUrl || '',
+      yapeNumber: defaults.yapeNumber || '',
+      yapeName: defaults.yapeName || '',
+      autoQrUrl: defaults.autoQrUrl || '',
+      autoNumber: defaults.autoNumber || '',
+      autoName: defaults.autoName || '',
+      autoShowNumber: Boolean(defaults.autoShowNumber),
+    });
+  } catch (err) {
+    res.status(500).json({ error: 'Error al leer QR predeterminados', details: err.message });
+  }
+});
+
+app.post('/api/payment-defaults', requireAdmin, async (req, res) => {
+  try {
+    const b = req.body || {};
+    const next = {
+      yapeQrUrl: String(b.yapeQrUrl || '').trim(),
+      yapeNumber: String(b.yapeNumber || '').trim(),
+      yapeName: String(b.yapeName || '').trim(),
+      autoQrUrl: String(b.autoQrUrl || '').trim(),
+      autoNumber: String(b.autoNumber || '').trim(),
+      autoName: String(b.autoName || '').trim(),
+      autoShowNumber: Boolean(b.autoShowNumber),
+      updatedAt: new Date().toISOString(),
+    };
+    await writePaymentDefaults(next);
+    res.json({ ok: true, data: next });
+  } catch (err) {
+    res.status(500).json({ error: 'Error al guardar QR predeterminados', details: err.message });
   }
 });
 

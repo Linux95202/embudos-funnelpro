@@ -43,14 +43,22 @@ export default function FunnelEditor() {
   const [aiTargetPrice, setAiTargetPrice] = useState('');
   const [aiAngle, setAiAngle] = useState('oferta');
   const [showAdRef, setShowAdRef] = useState(false);
+  const [qrDefaults, setQrDefaults] = useState(null);
 
   useEffect(() => {
-    fetch(`/api/funnels/${id}`)
-      .then((res) => {
+    Promise.all([
+      fetch(`/api/funnels/${id}`).then((res) => {
         if (!res.ok) throw new Error('No se encontró el embudo');
         return res.json();
+      }),
+      fetch('/api/payment-defaults')
+        .then((res) => (res.ok ? res.json() : null))
+        .catch(() => null),
+    ])
+      .then(([data, defaults]) => {
+        setFunnel(data);
+        if (defaults) setQrDefaults(defaults);
       })
-      .then((data) => setFunnel(data))
       .catch((err) => setErrorMsg(err.message))
       .finally(() => setLoading(false));
   }, [id]);
@@ -879,7 +887,27 @@ export default function FunnelEditor() {
                       <button
                         key={m.id}
                         type="button"
-                        onClick={() => updatePath('payment.mode', m.id)}
+                        onClick={() => {
+                          setFunnel((prev) => {
+                            const next = structuredClone(prev);
+                            next.payment = next.payment || {};
+                            next.payment.mode = m.id;
+                            if (m.id === 'yape' && qrDefaults) {
+                              if (qrDefaults.yapeQrUrl) next.payment.yapeQrUrl = qrDefaults.yapeQrUrl;
+                              if (qrDefaults.yapeNumber) next.payment.yapeNumber = qrDefaults.yapeNumber;
+                              if (qrDefaults.yapeName) next.payment.yapeName = qrDefaults.yapeName;
+                            }
+                            if (m.id === 'auto' && qrDefaults) {
+                              if (qrDefaults.autoQrUrl) next.payment.autoQrUrl = qrDefaults.autoQrUrl;
+                              if (qrDefaults.autoNumber) next.payment.autoNumber = qrDefaults.autoNumber;
+                              if (qrDefaults.autoName) next.payment.autoName = qrDefaults.autoName;
+                              if (qrDefaults.autoShowNumber !== undefined) {
+                                next.payment.autoShowNumber = Boolean(qrDefaults.autoShowNumber);
+                              }
+                            }
+                            return next;
+                          });
+                        }}
                         className={`p-3 rounded-2xl border-2 text-left transition cursor-pointer ${
                           active
                             ? 'border-[#742384] bg-purple-50 shadow-sm'
@@ -906,6 +934,31 @@ export default function FunnelEditor() {
                       value={funnel.payment?.autoDeliveryUrl}
                       onChange={(v) => updatePath('payment.autoDeliveryUrl', v)}
                       placeholder="https://drive.google.com/... o link de descarga"
+                    />
+                    <TextField
+                      label="URL del QR para Pago Automático (auto-rellenado o manual)"
+                      value={funnel.payment?.autoQrUrl}
+                      onChange={(v) => updatePath('payment.autoQrUrl', v)}
+                      placeholder="https://... (si está vacío usa el QR de Yape)"
+                    />
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <TextField
+                        label="Número de Pago Automático"
+                        value={funnel.payment?.autoNumber}
+                        onChange={(v) => updatePath('payment.autoNumber', v)}
+                        placeholder="987 654 321"
+                      />
+                      <TextField
+                        label="Titular de Pago Automático"
+                        value={funnel.payment?.autoName}
+                        onChange={(v) => updatePath('payment.autoName', v)}
+                        placeholder="Nombre completo"
+                      />
+                    </div>
+                    <ToggleField
+                      label="Mostrar número de pago en pantalla (Interruptor)"
+                      checked={Boolean(funnel.payment?.autoShowNumber)}
+                      onChange={(v) => updatePath('payment.autoShowNumber', v)}
                     />
                   </div>
                 )}
