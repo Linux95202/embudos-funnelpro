@@ -790,7 +790,11 @@ async function checkAndConfirmOrder(orderCode) {
   if (!ext.skipped && ext.data) {
     const payload = ext.data.order || ext.data;
     extStatus = String(payload.status || (payload.verified ? 'ACCEPTED' : 'PENDING')).toUpperCase();
-    extVerified = extStatus === 'ACCEPTED' && payload.verified === true;
+    extVerified =
+      extStatus === 'ACCEPTED' ||
+      payload.verified === true ||
+      payload.verified === 'true' ||
+      payload.verified === 1;
     extMessage = payload.message || payload.error || ext.data.message || ext.data.error || '';
     if (extVerified) {
       orders[idx].status = 'pagado_auto';

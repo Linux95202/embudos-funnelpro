@@ -132,7 +132,7 @@ export default function YapeCheckoutModal({
         );
         if (!res.ok) return;
         const data = await res.json();
-        if (data.status === 'ACCEPTED' && data.verified === true) {
+        if (data.status === 'ACCEPTED' || data.verified === true) {
           setAutoVerified(true);
           setAutoNotice('');
           if (data.deliveryUrl) setAutoDeliveryUrl(data.deliveryUrl);
@@ -171,10 +171,10 @@ export default function YapeCheckoutModal({
         method: 'POST',
       });
       const data = await res.json();
-      if (data.status === 'ACCEPTED' && data.verified === true) {
+      if (data.status === 'ACCEPTED' || data.verified === true) {
         setAutoVerified(true);
         if (data.deliveryUrl) setAutoDeliveryUrl(data.deliveryUrl);
-        if (onProofClick) onProofClick();
+        if (onProofClickRef.current) onProofClickRef.current();
       } else {
         setAutoNotice(
           `⚠️ Aún no se detecta el abono (${data.status || 'PENDIENTE'}). Sigue esperando unos segundos o verifica que transferiste exactamente ${currency} ${autoOrder.exactAmount.toFixed(2)}.`
