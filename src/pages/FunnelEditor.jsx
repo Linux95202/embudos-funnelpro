@@ -995,7 +995,7 @@ export default function FunnelEditor() {
                   </div>
                 )}
 
-                {funnel.payment?.mode !== 'hotmart' && (
+                {(funnel.payment?.mode === 'yape' || !funnel.payment?.mode) && (
                   <>
                 <SectionTitle title="Datos de Pago vía Yape (Modal Flotante)" />
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
