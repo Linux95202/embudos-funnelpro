@@ -532,10 +532,13 @@ export default function YapeCheckoutModal({
                       </div>
                     </div>
                     <div className="border-t border-white/15 pt-1.5 flex items-center justify-between gap-2 text-[11px]">
-                      <span className="text-slate-300 truncate font-semibold">
-                        📦 {autoOrder.productName}
+                      <span className="text-slate-200 truncate font-semibold">
+                        📦 {selectedOffer?.title || selectedOffer?.label || autoOrder.productName}
                       </span>
                     </div>
+                    <p className="text-[10px] text-emerald-300 font-semibold">
+                      ⚡ Apenas pagues, tu descarga se desbloquea aquí mismo al instante.
+                    </p>
                   </div>
 
                   {/* Exact Amount with Cents in Bright Fluorescent Red (Mobile Optimized) */}

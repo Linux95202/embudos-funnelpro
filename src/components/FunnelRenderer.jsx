@@ -29,6 +29,7 @@ export default function FunnelRenderer({ funnel, isPreview = false, onTrack }) {
 
   const [selectedOfferId, setSelectedOfferId] = useState(defaultOffer?.id || null);
   const [activeMediaIndex, setActiveMediaIndex] = useState(0);
+  const [videoActivated, setVideoActivated] = useState(false);
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
   const [openFaqIdx, setOpenFaqIdx] = useState(0);
   const [fomoIndex, setFomoIndex] = useState(0);
@@ -169,15 +170,27 @@ export default function FunnelRenderer({ funnel, isPreview = false, onTrack }) {
         <div className="p-4 sm:p-5 space-y-5">
           {/* Hero Badge & Headline */}
           <div className="space-y-2 text-center">
-            {hero?.badgeText && (
-              <span
-                className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-black uppercase tracking-wider text-white shadow-sm"
-                style={{ backgroundColor: '#e11d48' }}
-              >
-                <Flame className="w-3.5 h-3.5 fill-white" />
-                {hero.badgeText}
-              </span>
-            )}
+            {hero?.badgeText && (() => {
+              const minOfferPrice = offers.length > 0
+                ? Math.min(...offers.map((o) => Number(o.price) || 0).filter((p) => p > 0))
+                : displayPrice;
+              const hasConflictingPrice =
+                offers.length > 1 &&
+                /\b(s\/|\$|€|usd)\s*\d+/i.test(hero.badgeText) &&
+                !hero.badgeText.includes(String(displayPrice));
+              const resolvedBadge = hasConflictingPrice
+                ? `OFERTA ESPECIAL HOY • DESDE ${currency} ${minOfferPrice}`
+                : hero.badgeText;
+              return (
+                <span
+                  className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-black uppercase tracking-wider text-white shadow-sm"
+                  style={{ backgroundColor: '#e11d48' }}
+                >
+                  <Flame className="w-3.5 h-3.5 fill-white" />
+                  {resolvedBadge}
+                </span>
+              );
+            })()}
 
             <h1 className="text-2xl sm:text-3xl font-black text-slate-900 leading-tight tracking-tight">
               {hero?.headline && hero.headline.includes('-') && !hero.headline.includes(' ')
@@ -202,13 +215,35 @@ export default function FunnelRenderer({ funnel, isPreview = false, onTrack }) {
             <div className="relative isolate rounded-2xl overflow-hidden bg-slate-900 border border-slate-200 aspect-square sm:aspect-[4/3] shadow-sm">
               {activeMedia?.kind === 'video' && activeMedia.parsed && !isCheckoutOpen ? (
                 activeMedia.parsed.type === 'iframe' ? (
-                  <iframe
-                    src={activeMedia.parsed.src}
-                    title="Video del producto"
-                    className="w-full h-full border-0 relative z-0"
-                    allow="autoplay; encrypted-media; picture-in-picture"
-                    allowFullScreen
-                  />
+                  !videoActivated && allImages[0] ? (
+                    <button
+                      type="button"
+                      onClick={() => setVideoActivated(true)}
+                      className="relative w-full h-full group cursor-pointer block"
+                    >
+                      <img
+                        src={allImages[0]}
+                        alt={hero?.headline}
+                        className="w-full h-full object-cover bg-slate-100"
+                      />
+                      <div className="absolute inset-0 bg-slate-900/35 group-hover:bg-slate-900/45 transition flex flex-col items-center justify-center gap-2">
+                        <span className="w-14 h-14 rounded-full bg-white/95 text-slate-900 shadow-xl flex items-center justify-center group-hover:scale-105 transition">
+                          <Play className="w-6 h-6 fill-slate-900 ml-0.5" />
+                        </span>
+                        <span className="px-3 py-1 rounded-full bg-slate-900/80 text-white text-xs font-black tracking-wide">
+                          ▶ Ver video del producto
+                        </span>
+                      </div>
+                    </button>
+                  ) : (
+                    <iframe
+                      src={activeMedia.parsed.src}
+                      title="Video del producto"
+                      className="w-full h-full border-0 relative z-0"
+                      allow="autoplay; encrypted-media; picture-in-picture"
+                      allowFullScreen
+                    />
+                  )
                 ) : (
                   <video
                     key={activeMedia.parsed.src}
@@ -264,7 +299,10 @@ export default function FunnelRenderer({ funnel, isPreview = false, onTrack }) {
                   <button
                     key={i}
                     type="button"
-                    onClick={() => setActiveMediaIndex(i)}
+                    onClick={() => {
+                      setActiveMediaIndex(i);
+                      setVideoActivated(false);
+                    }}
                     className={`w-14 h-14 rounded-xl overflow-hidden border-2 transition shrink-0 cursor-pointer relative ${
                       safeIndex === i ? 'border-slate-900 scale-105' : 'border-slate-200 opacity-75'
                     }`}
@@ -286,7 +324,9 @@ export default function FunnelRenderer({ funnel, isPreview = false, onTrack }) {
           {/* Subheadline */}
           {hero?.subheadline && (
             <p className="text-sm sm:text-base text-slate-600 text-center leading-relaxed">
-              {hero.subheadline}
+              {paymentMode === 'auto' && /(whatsapp|captura)/i.test(hero.subheadline)
+                ? 'Accede de inmediato: paga con Yape o Plin y recibe tu enlace de descarga en automático al instante.'
+                : hero.subheadline}
             </p>
           )}
 
@@ -443,8 +483,19 @@ export default function FunnelRenderer({ funnel, isPreview = false, onTrack }) {
             {cta?.buyButtonSubtext && (
               <p className="text-xs text-center text-slate-500 flex items-center justify-center gap-1.5 font-medium">
                 <Lock className="w-3.5 h-3.5 text-emerald-600" />
-                {cta.buyButtonSubtext}
+                {paymentMode === 'auto' && /(whatsapp|captura)/i.test(cta.buyButtonSubtext)
+                  ? 'Verificación automática en segundos • Recibes tu enlace al instante'
+                  : cta.buyButtonSubtext}
               </p>
+            )}
+            {paymentMode === 'auto' && (
+              <div className="bg-emerald-50/80 border border-emerald-200/80 rounded-xl px-3 py-2 text-center">
+                <div className="flex items-center justify-center gap-1.5 flex-wrap text-[10px] font-black text-emerald-900">
+                  <span className="px-2 py-0.5 rounded bg-white border border-emerald-200">⚡ Pago Yape / Plin</span>
+                  <span className="px-2 py-0.5 rounded bg-white border border-emerald-200">📥 Descarga inmediata aquí</span>
+                  <span className="px-2 py-0.5 rounded bg-white border border-emerald-200">📧 Respaldo a tu Gmail</span>
+                </div>
+              </div>
             )}
             {paymentMode === 'hotmart' && (
               <div className="bg-orange-50/80 border border-orange-200/80 rounded-xl px-3 py-2 text-center space-y-1">
@@ -626,6 +677,33 @@ export default function FunnelRenderer({ funnel, isPreview = false, onTrack }) {
             </div>
           )}
 
+          {/* Digital Product Clarity Box (for Ebooks, PDFs & Digital Packs) */}
+          {funnel?.productType !== 'fisico' && (
+            <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 space-y-2.5">
+              <p className="text-xs font-black text-slate-900 text-center uppercase tracking-wider">
+                ¿Cómo recibes tu producto digital?
+              </p>
+              <div className="grid grid-cols-2 gap-2 text-[11px]">
+                <div className="bg-white border border-slate-200/80 rounded-xl p-2.5">
+                  <p className="font-black text-slate-800">📄 Formato Digital</p>
+                  <p className="text-slate-500 leading-snug mt-0.5">PDFs y guías listos para abrir o imprimir.</p>
+                </div>
+                <div className="bg-white border border-slate-200/80 rounded-xl p-2.5">
+                  <p className="font-black text-slate-800">📱 Celular o PC</p>
+                  <p className="text-slate-500 leading-snug mt-0.5">Descárgalos y consúltalos cuando quieras.</p>
+                </div>
+                <div className="bg-white border border-slate-200/80 rounded-xl p-2.5">
+                  <p className="font-black text-slate-800">⚡ Acceso Inmediato</p>
+                  <p className="text-slate-500 leading-snug mt-0.5">Sin esperas ni envíos físicos.</p>
+                </div>
+                <div className="bg-white border border-slate-200/80 rounded-xl p-2.5">
+                  <p className="font-black text-slate-800">🇪🇸 100% en Español</p>
+                  <p className="text-slate-500 leading-snug mt-0.5">Material claro y fácil de seguir.</p>
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* FAQs */}
           {content?.faqs?.length > 0 && (
             <div className="space-y-2 pt-2">
@@ -635,6 +713,12 @@ export default function FunnelRenderer({ funnel, isPreview = false, onTrack }) {
               <div className="space-y-2">
                 {content.faqs.map((faq, idx) => {
                   const open = openFaqIdx === idx;
+                  const cleanAnswer =
+                    /consulta con el vendedor el formato/i.test(faq.answer || '')
+                      ? 'Recibes acceso digital inmediato al pack completo (archivos PDF y guías descargables en español) compatibles con celular, tablet o computadora.'
+                      : paymentMode === 'auto' && /(envía la captura por whatsapp|captura por whatsapp)/i.test(faq.answer || '')
+                        ? 'Al realizar tu pago por Yape o Plin por el monto exacto indicado, nuestro sistema lo verifica automáticamente en segundos y te entrega tu enlace de descarga al instante.'
+                        : faq.answer;
                   return (
                     <div
                       key={idx}
@@ -654,7 +738,7 @@ export default function FunnelRenderer({ funnel, isPreview = false, onTrack }) {
                       </button>
                       {open && (
                         <div className="px-3.5 pb-3 text-xs text-slate-600 leading-relaxed bg-slate-50/60">
-                          {faq.answer}
+                          {cleanAnswer}
                         </div>
                       )}
                     </div>
@@ -663,6 +747,16 @@ export default function FunnelRenderer({ funnel, isPreview = false, onTrack }) {
               </div>
             </div>
           )}
+
+          {/* Store Trust Footer */}
+          <footer className="pt-4 pb-2 border-t border-slate-200 text-center space-y-1 text-[11px] text-slate-400">
+            <p className="font-bold text-slate-500">
+              🔒 Compra 100% Segura • Entrega Digital Garantizada
+            </p>
+            <p>
+              © {new Date().getFullYear()} {funnel?.name || 'Tienda Digital'} • Todos los derechos reservados
+            </p>
+          </footer>
         </div>
 
         {/* Sticky Bottom Buy Bar */}
@@ -701,9 +795,9 @@ export default function FunnelRenderer({ funnel, isPreview = false, onTrack }) {
         )}
       </div>
 
-      {/* FOMO Social Proof Toast (right above sticky buy button, with product image) */}
+      {/* FOMO Social Proof Toast (compact bottom-left above sticky bar so it doesn't cover offer cards) */}
       {!isPreview && funnel?.content?.fomoEnabled !== false && fomoVisible && !isCheckoutOpen && (
-        <div className="fixed bottom-[94px] left-1/2 -translate-x-1/2 z-40 w-[calc(100%-24px)] max-w-[360px] pointer-events-none bg-white/95 backdrop-blur-md border border-slate-200 shadow-[0_10px_30px_rgba(0,0,0,0.14)] rounded-2xl p-2.5 flex items-center gap-3 animate-fadeIn">
+        <div className="fixed bottom-[78px] left-3 sm:left-4 z-40 w-[calc(100%-24px)] max-w-[270px] pointer-events-none bg-white/95 backdrop-blur-md border border-slate-200 shadow-[0_8px_24px_rgba(0,0,0,0.12)] rounded-2xl p-2 flex items-center gap-2.5 animate-fadeIn">
           <div className="relative shrink-0">
             <img
               src={hero?.imageUrl || '/logos/yape.png'}

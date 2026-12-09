@@ -1193,6 +1193,8 @@ REGLAS DE COPYWRITING DE ALTO IMPACTO:
 - El "headline" NO debe ser solo el nombre del producto; debe ser un GANCHO (hook) magnético que detenga el scroll de alguien que viene de TikTok Ads o Meta Ads (con beneficio claro o número concreto).
 - El "buyButtonText" debe ser en primera persona o acción urgente (ej. "¡QUIERO MI ACCESO HOY!" o "¡SÍ, LO QUIERO CON YAPE!").
 - El "valueStack" debe listar 3 elementos concretos y atractivos que el cliente recibe hoy con "${title}".
+- PROHIBIDO usar frases inseguras o evasivas como "anunciado con", "consulta con el vendedor el formato" o "consulta antes de comprar". Habla con total seguridad y claridad.
+- Si es un producto DIGITAL (ebooks, PDFs, packs): especifica claramente el formato (PDFs/guías descargables), idioma (100% en español), compatibilidad (celular, tablet o PC) y entrega inmediata. En testimonios para Perú (moneda S/) usa ciudades reales de Perú (Lima, Arequipa, Trujillo, Cusco).
 
 PASO 1 (OBLIGATORIO): Analiza qué es exactamente "${title}":
 - ¿Es un PRODUCTO DIGITAL (ej. skills de Claude/IA, prompts, packs de amigurumis en PDF, ebooks, plantillas, cursos, software, archivos descargables)?
