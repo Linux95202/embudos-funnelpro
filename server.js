@@ -492,9 +492,25 @@ app.post('/api/funnels/:id/track', async (req, res) => {
 });
 
 // Orders / Leads endpoints (POST is public from funnel checkout; GET/PATCH/DELETE are admin)
+const AUTO_ORDER_GRACE_MS = 5 * 60 * 1000; // 5 min timer + 5 min grace = 10 min total before auto-delete
+
+async function readAndPruneOrders() {
+  const orders = await readOrders();
+  const now = Date.now();
+  const kept = orders.filter((o) => {
+    if (o.status !== 'pendiente_auto') return true;
+    const expiry = Number(o.expiresAt || 0) || (o.createdAt ? new Date(o.createdAt).getTime() + 5 * 60 * 1000 : 0);
+    return expiry > 0 && now <= expiry + AUTO_ORDER_GRACE_MS;
+  });
+  if (kept.length !== orders.length) {
+    await writeOrders(kept);
+  }
+  return kept;
+}
+
 app.get('/api/orders', requireAdmin, async (req, res) => {
   try {
-    res.json(await readOrders());
+    res.json(await readAndPruneOrders());
   } catch (err) {
     res.status(500).json({ error: 'Error al leer pedidos', details: err.message });
   }
@@ -689,9 +705,9 @@ app.post('/api/autopay/create', async (req, res) => {
     const funnelId = String(body.funnelId || '');
     const hasClientDetails = Boolean(body.productName && body.baseAmount !== undefined);
 
-    // Run DB reads in parallel to cut latency dramatically
+    // Run DB reads in parallel to cut latency dramatically (and prune expired auto-orders)
     const [orders, cfg, funnels] = await Promise.all([
-      readOrders(),
+      readAndPruneOrders(),
       readAutoPayConfig(),
       hasClientDetails ? Promise.resolve([]) : readFunnels(),
     ]);
