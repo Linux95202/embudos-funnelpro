@@ -153,7 +153,7 @@ export default function FunnelRenderer({ funnel, isPreview = false, onTrack }) {
         {/* Top Urgency Bar (compact 1-line with live indicator) */}
         {header?.topBarEnabled && (
           <div
-            className="text-white text-center text-[11px] sm:text-xs font-extrabold tracking-wide py-1.5 px-3 shadow-sm flex items-center justify-center gap-2"
+            className="text-white text-center text-xs sm:text-[13px] font-extrabold tracking-wide py-1.5 px-3 shadow-sm flex items-center justify-center gap-2"
             style={{
               background: `linear-gradient(90deg, ${primaryColor} 0%, ${primaryColor}dd 50%, ${primaryColor} 100%)`,
             }}
