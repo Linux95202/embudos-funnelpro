@@ -861,17 +861,6 @@ export default function FunnelEditor() {
                         placeholder="(Opcional) URL de pago Hotmart específica para este pack: https://pay.hotmart.com/..."
                         className="w-full px-3 py-1.5 rounded-lg border border-orange-200 text-xs bg-orange-50/40"
                       />
-                      <input
-                        type="text"
-                        value={offer.autoDeliveryUrl || ''}
-                        onChange={(e) => {
-                          const next = [...funnel.pricing.offers];
-                          next[idx] = { ...next[idx], autoDeliveryUrl: e.target.value };
-                          updatePath('pricing.offers', next);
-                        }}
-                        placeholder="(Opcional) URL de entrega automática para este pack: https://drive.google.com/..."
-                        className="w-full px-3 py-1.5 rounded-lg border border-emerald-200 text-xs bg-emerald-50/40"
-                      />
                     </div>
                   ))}
                 </div>
@@ -941,11 +930,42 @@ export default function FunnelEditor() {
                       Al presionar Comprar se genera un <strong>número de pedido único</strong>, un <strong>temporizador de 5 minutos</strong> y <strong>céntimos aleatorios (0.10–0.20)</strong> para verificar el pago y entregar el producto en automático.
                     </p>
                     <TextField
-                      label="URL de entrega automática del producto (se muestra al verificar el pago)"
+                      label="URL de entrega automática general (respaldo si un paquete no tiene URL propia)"
                       value={funnel.payment?.autoDeliveryUrl}
                       onChange={(v) => updatePath('payment.autoDeliveryUrl', v)}
                       placeholder="https://drive.google.com/... o link de descarga"
                     />
+                    {(funnel.pricing?.offers || []).length > 0 && (
+                      <div className="bg-white/90 border border-emerald-200 rounded-xl p-3 space-y-2.5">
+                        <div className="text-[11px] font-black text-emerald-900">
+                          📦 URL de entrega automática por paquete
+                        </div>
+                        <p className="text-[10px] text-emerald-700">
+                          Asigna el enlace exacto que recibirá el cliente según el paquete que elija al pagar en automático:
+                        </p>
+                        {(funnel.pricing?.offers || []).map((offer, idx) => (
+                          <div key={offer.id || idx} className="space-y-1">
+                            <label className="block text-[11px] font-bold text-slate-700">
+                              {offer.label || `Paquete ${idx + 1}`}{' '}
+                              <span className="text-emerald-700 font-black">
+                                (S/ {Number(offer.price || 0).toFixed(2)})
+                              </span>
+                            </label>
+                            <input
+                              type="text"
+                              value={offer.autoDeliveryUrl || ''}
+                              onChange={(e) => {
+                                const next = [...funnel.pricing.offers];
+                                next[idx] = { ...next[idx], autoDeliveryUrl: e.target.value };
+                                updatePath('pricing.offers', next);
+                              }}
+                              placeholder={`URL de entrega automática para ${offer.label || `Paquete ${idx + 1}`}: https://drive.google.com/...`}
+                              className="w-full px-3 py-1.5 rounded-lg border border-emerald-200 text-xs bg-emerald-50/40"
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    )}
                     <TextField
                       label="URL del QR para Pago Automático (auto-rellenado o manual)"
                       value={funnel.payment?.autoQrUrl}
