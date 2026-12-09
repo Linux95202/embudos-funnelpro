@@ -929,12 +929,6 @@ export default function FunnelEditor() {
                     <p className="text-[11px] text-emerald-800 leading-relaxed">
                       Al presionar Comprar se genera un <strong>número de pedido único</strong>, un <strong>temporizador de 5 minutos</strong> y <strong>céntimos aleatorios (0.10–0.20)</strong> para verificar el pago y entregar el producto en automático.
                     </p>
-                    <TextField
-                      label="URL de entrega automática general (respaldo si un paquete no tiene URL propia)"
-                      value={funnel.payment?.autoDeliveryUrl}
-                      onChange={(v) => updatePath('payment.autoDeliveryUrl', v)}
-                      placeholder="https://drive.google.com/... o link de descarga"
-                    />
                     {(funnel.pricing?.offers || []).length > 0 && (
                       <div className="bg-white/90 border border-emerald-200 rounded-xl p-3 space-y-2.5">
                         <div className="text-[11px] font-black text-emerald-900">
