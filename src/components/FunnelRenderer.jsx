@@ -489,12 +489,10 @@ export default function FunnelRenderer({ funnel, isPreview = false, onTrack }) {
               </p>
             )}
             {paymentMode === 'auto' && (
-              <div className="bg-emerald-50/80 border border-emerald-200/80 rounded-xl px-3 py-2 text-center">
-                <div className="flex items-center justify-center gap-1.5 flex-wrap text-[10px] font-black text-emerald-900">
-                  <span className="px-2 py-0.5 rounded bg-white border border-emerald-200">⚡ Pago Yape / Plin</span>
-                  <span className="px-2 py-0.5 rounded bg-white border border-emerald-200">📥 Descarga inmediata aquí</span>
-                  <span className="px-2 py-0.5 rounded bg-white border border-emerald-200">📧 Respaldo a tu Gmail</span>
-                </div>
+              <div className="grid grid-cols-3 gap-1.5 pt-1 text-center text-[10px] font-bold text-slate-600">
+                <div className="bg-slate-50 rounded-lg py-1.5 px-1">⚡ Yape / Plin</div>
+                <div className="bg-slate-50 rounded-lg py-1.5 px-1">📥 Acceso al instante</div>
+                <div className="bg-slate-50 rounded-lg py-1.5 px-1">📧 Envío a tu Gmail</div>
               </div>
             )}
             {paymentMode === 'hotmart' && (
