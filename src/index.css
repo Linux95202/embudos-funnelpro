@@ -167,3 +167,86 @@
   border-radius: 9999px;
   animation: sparkle-float 2s infinite ease-in-out;
 }
+
+@keyframes parachute-float {
+  0%, 100% {
+    transform: translateY(0px) rotate(-1.5deg);
+  }
+  50% {
+    transform: translateY(-9px) rotate(2deg);
+  }
+}
+
+@keyframes truck-drive {
+  0% {
+    transform: translateX(-14px);
+    opacity: 0.4;
+  }
+  20%, 80% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(22px);
+    opacity: 0.4;
+  }
+}
+
+@keyframes badge-bob {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
+}
+
+@keyframes bag-pop {
+  0%, 100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-3px) rotate(-3deg);
+  }
+}
+
+@keyframes buyer-cheer {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-3px);
+  }
+}
+
+@keyframes leaf-sway {
+  0%, 100% {
+    transform: rotate(0deg);
+  }
+  50% {
+    transform: rotate(2.5deg);
+  }
+}
+
+.delivery-parachute-float {
+  animation: parachute-float 3.2s ease-in-out infinite;
+}
+
+.delivery-truck-drive {
+  animation: truck-drive 2.8s ease-in-out infinite;
+}
+
+.delivery-badge-bob {
+  animation: badge-bob 2.6s ease-in-out infinite;
+}
+
+.delivery-bag-pop {
+  animation: bag-pop 2.4s ease-in-out infinite;
+}
+
+.delivery-buyer-cheer {
+  animation: buyer-cheer 2.8s ease-in-out infinite;
+}
+
+.delivery-leaf-sway {
+  animation: leaf-sway 3.5s ease-in-out infinite;
+}
