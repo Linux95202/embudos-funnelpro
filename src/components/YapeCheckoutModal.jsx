@@ -546,11 +546,9 @@ export default function YapeCheckoutModal({
                       📧 ¿A qué correo <span className="text-[#742384]">@gmail.com</span> enviamos tu producto?
                     </label>
                     <div className="relative">
-                      <img
-                        src="/logos/gmail.png"
-                        alt="Gmail"
-                        className="w-4 h-4 object-contain absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-                      />
+                      <span className="w-5 h-5 rounded bg-rose-50 text-rose-600 font-black text-[11px] flex items-center justify-center absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none">
+                        M
+                      </span>
                       <input
                         type="email"
                         required
