@@ -574,13 +574,77 @@ export default function YapeCheckoutModal({
                     </p>
                   </div>
 
-                  {/* QR Display + Optional Number (controlled by autoShowNumber switch) + Fluorescent Download QR */}
+                  {/* QR Display: If autoShowNumber is ON show classic vertical QR+Number+Verified layout; if OFF keep compact QR-download layout */}
                   {(() => {
                     const chName = payment?.autoName || payment?.yapeName || payment?.plinName || '';
                     const chNum = payment?.autoNumber || payment?.yapeNumber || payment?.plinNumber || '';
                     const chQr = payment?.autoQrUrl || payment?.yapeQrUrl || payment?.plinQrUrl || '';
                     const showNum = Boolean(payment?.autoShowNumber) && Boolean(chNum);
                     const cleanChNum = chNum.replace(/\s+/g, '');
+
+                    if (showNum) {
+                      return (
+                        <div className="space-y-3">
+                          <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 text-center">
+                            {chQr ? (
+                              <div className="inline-block bg-white p-2.5 rounded-2xl shadow-sm border border-slate-200 mb-2">
+                                <img
+                                  src={chQr}
+                                  alt="Código QR Yape"
+                                  className="w-44 h-44 object-contain mx-auto rounded-lg"
+                                />
+                              </div>
+                            ) : (
+                              <div className="w-44 h-44 mx-auto bg-slate-200 rounded-xl flex items-center justify-center text-slate-500 text-xs mb-2">
+                                Sin QR configurado
+                              </div>
+                            )}
+                            <p className="text-xs text-slate-600 leading-relaxed max-w-xs mx-auto">
+                              Escanea el QR o yapea al número indicado por el monto exacto.
+                            </p>
+                          </div>
+
+                          <div className="space-y-2.5">
+                            <div className="flex items-center justify-between bg-slate-100 rounded-xl px-3.5 py-2.5 border border-slate-200">
+                              <div className="flex items-center gap-2.5">
+                                <Smartphone className="w-4 h-4 text-[#742384]" />
+                                <div>
+                                  <p className="text-[11px] text-slate-500 font-medium">Número de Yape</p>
+                                  <p className="text-base font-extrabold text-slate-900 tracking-wide">
+                                    {chNum}
+                                  </p>
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  navigator.clipboard?.writeText(cleanChNum || chNum);
+                                  setCopied(true);
+                                  setTimeout(() => setCopied(false), 2000);
+                                }}
+                                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#742384] hover:bg-[#5d1b6a] text-white text-xs font-bold transition cursor-pointer"
+                              >
+                                {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                                {copied ? '¡Copiado!' : 'Copiar'}
+                              </button>
+                            </div>
+
+                            <div className="bg-slate-100 rounded-xl px-3.5 py-2.5 border border-slate-200 flex items-center justify-between">
+                              <div>
+                                <p className="text-[11px] text-slate-500 font-medium">Titular que recibe el pago</p>
+                                <p className="text-sm font-bold text-slate-900">
+                                  {chName || 'No configurado'}
+                                </p>
+                              </div>
+                              <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-teal-100 text-teal-800">
+                                Verificado
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    }
+
                     return (
                       <div className="space-y-2.5">
                         <div className="bg-slate-50 border border-purple-200 rounded-2xl p-3 text-center space-y-2">
@@ -617,28 +681,6 @@ export default function YapeCheckoutModal({
                               )}
                             </div>
                           </div>
-
-                          {showNum && (
-                            <div className="flex items-center justify-between bg-white rounded-xl px-3 py-2 border border-slate-200 text-left">
-                              <div>
-                                <p className="text-[10px] text-slate-500 font-semibold">
-                                  Número Yape / Plin
-                                </p>
-                                <p className="text-sm font-black text-slate-900">{chNum}</p>
-                              </div>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  navigator.clipboard?.writeText(cleanChNum || chNum);
-                                  setCopied(true);
-                                  setTimeout(() => setCopied(false), 2000);
-                                }}
-                                className="px-2.5 py-1 rounded-lg bg-slate-900 text-white text-xs font-bold cursor-pointer"
-                              >
-                                {copied ? '¡Copiado!' : 'Copiar'}
-                              </button>
-                            </div>
-                          )}
                         </div>
 
                         {/* Compact Fluorescent 2-Step Visual Instruction */}
