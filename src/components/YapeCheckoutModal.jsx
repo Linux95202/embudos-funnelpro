@@ -26,6 +26,8 @@ export default function YapeCheckoutModal({
   const [autoChecking, setAutoChecking] = useState(false);
   const [autoNotice, setAutoNotice] = useState('');
   const [pollCount, setPollCount] = useState(0);
+  const [gmailConfirmed, setGmailConfirmed] = useState(false);
+  const purchaseFiredRef = useRef(false);
 
   const isValidGmail = (val) => /^[^\s@]+@gmail\.com$/i.test(String(val || '').trim());
   const gmailOk = isValidGmail(customerEmail);
@@ -94,11 +96,18 @@ export default function YapeCheckoutModal({
   };
 
   useEffect(() => {
-    if (isOpen && isAutoMode && funnel) {
-      createAutoOrder();
-    } else if (!isOpen) {
+    if (!isOpen) {
       setAutoOrder(null);
       setAutoVerified(false);
+      setGmailConfirmed(false);
+      setEmailError('');
+      purchaseFiredRef.current = false;
+    } else if (isAutoMode) {
+      setAutoOrder(null);
+      setAutoVerified(false);
+      setGmailConfirmed(false);
+      setEmailError('');
+      purchaseFiredRef.current = false;
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, isAutoMode, selectedOffer?.id]);
@@ -139,7 +148,10 @@ export default function YapeCheckoutModal({
           setAutoVerified(true);
           setAutoNotice('');
           if (data.deliveryUrl) setAutoDeliveryUrl(data.deliveryUrl);
-          if (onProofClickRef.current) onProofClickRef.current();
+          if (!purchaseFiredRef.current && onProofClickRef.current) {
+            purchaseFiredRef.current = true;
+            onProofClickRef.current();
+          }
         }
       } catch {
         // Ignore transient poll errors
@@ -177,7 +189,10 @@ export default function YapeCheckoutModal({
       if (data.status === 'ACCEPTED' || data.verified === true) {
         setAutoVerified(true);
         if (data.deliveryUrl) setAutoDeliveryUrl(data.deliveryUrl);
-        if (onProofClickRef.current) onProofClickRef.current();
+        if (!purchaseFiredRef.current && onProofClickRef.current) {
+          purchaseFiredRef.current = true;
+          onProofClickRef.current();
+        }
       } else {
         setAutoNotice(
           `⚠️ Aún no se detecta el abono (${data.status || 'PENDIENTE'}). Sigue esperando unos segundos o verifica que transferiste exactamente ${currency} ${autoOrder.exactAmount.toFixed(2)}.`
@@ -495,6 +510,75 @@ export default function YapeCheckoutModal({
                     <p className="text-xs font-bold text-[#742384]">Precio base: {currency} {amount}</p>
                   </div>
                 </div>
+              ) : !gmailConfirmed && !autoOrder ? (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (!gmailOk) {
+                      setEmailError('Ingresa un correo válido que termine en @gmail.com');
+                      return;
+                    }
+                    setEmailError('');
+                    setGmailConfirmed(true);
+                    if (!isPreview && typeof window !== 'undefined') {
+                      const currCode = currency === '$' ? 'USD' : 'PEN';
+                      if (window.fbq) window.fbq('track', 'InitiateCheckout', { value: amount, currency: currCode });
+                      if (window.ttq) window.ttq.track('InitiateCheckout', { value: amount, currency: currCode });
+                    }
+                    createAutoOrder();
+                  }}
+                  className="py-2 space-y-3.5"
+                >
+                  <div className="bg-purple-50 border border-purple-200 rounded-2xl p-3.5 space-y-1">
+                    <p className="text-[10px] font-black uppercase tracking-wider text-purple-700">
+                      Paso 1 de 2 • Tu acceso digital
+                    </p>
+                    <p className="text-sm font-black text-slate-900 leading-snug">
+                      {offerTitle}
+                    </p>
+                    <p className="text-xs font-extrabold text-[#742384]">
+                      Precio: {currency} {amount} (Pago único por Yape / Plin)
+                    </p>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-extrabold text-slate-800">
+                      📧 ¿A qué correo <span className="text-[#742384]">@gmail.com</span> enviamos tu producto?
+                    </label>
+                    <div className="relative">
+                      <img
+                        src="/logos/gmail.png"
+                        alt="Gmail"
+                        className="w-4 h-4 object-contain absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                      />
+                      <input
+                        type="email"
+                        required
+                        autoFocus
+                        value={customerEmail}
+                        onChange={(e) => {
+                          setCustomerEmail(e.target.value);
+                          if (emailError) setEmailError('');
+                        }}
+                        placeholder="tucorreo@gmail.com"
+                        className="w-full pl-9 pr-3 py-2.5 rounded-xl border-2 border-purple-200 focus:border-[#742384] text-sm bg-white focus:outline-none"
+                      />
+                    </div>
+                    {emailError && (
+                      <p className="text-[11px] font-bold text-rose-600">{emailError}</p>
+                    )}
+                    <p className="text-[11px] text-slate-500 leading-snug">
+                      Apenas realices el pago por Yape o Plin, tu enlace se desbloquea aquí mismo y también llega a este Gmail.
+                    </p>
+                  </div>
+
+                  <button
+                    type="submit"
+                    className="w-full py-3.5 px-4 rounded-2xl bg-gradient-to-r from-[#742384] to-purple-700 hover:from-[#5d1b6a] hover:to-purple-800 text-white font-black text-sm shadow-lg cursor-pointer transition active:scale-[0.98]"
+                  >
+                    ⚡ Continuar al pago Yape / Plin
+                  </button>
+                </form>
               ) : !autoOrder ? (
                 <div className="py-6 text-center space-y-3">
                   <p className="text-xs font-bold text-rose-600 bg-rose-50 border border-rose-200 rounded-xl p-3">

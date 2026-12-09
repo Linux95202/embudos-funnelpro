@@ -111,9 +111,10 @@ export default function FunnelRenderer({ funnel, isPreview = false, onTrack }) {
     if (!isPreview && onTrack) {
       onTrack('buy_click');
     }
-    if (!isPreview && typeof window !== 'undefined') {
-      if (window.fbq) window.fbq('track', 'InitiateCheckout', { value: displayPrice, currency: 'PEN' });
-      if (window.ttq) window.ttq.track('InitiateCheckout', { value: displayPrice, currency: 'PEN' });
+    if (!isPreview && paymentMode !== 'auto' && typeof window !== 'undefined') {
+      const currCode = currency === '$' ? 'USD' : 'PEN';
+      if (window.fbq) window.fbq('track', 'InitiateCheckout', { value: displayPrice, currency: currCode });
+      if (window.ttq) window.ttq.track('InitiateCheckout', { value: displayPrice, currency: currCode });
     }
     if (paymentMode === 'hotmart' && activeHotmartUrl) {
       window.open(buildHotmartCheckoutUrl(activeHotmartUrl), '_blank', 'noopener,noreferrer');
@@ -127,10 +128,18 @@ export default function FunnelRenderer({ funnel, isPreview = false, onTrack }) {
       onTrack('proof_click');
     }
     if (!isPreview && typeof window !== 'undefined') {
-      if (window.fbq) window.fbq('track', 'Purchase', { value: displayPrice, currency: 'PEN' });
-      if (window.ttq) window.ttq.track('CompletePayment', { value: displayPrice, currency: 'PEN' });
+      const currCode = currency === '$' ? 'USD' : 'PEN';
+      if (window.fbq) window.fbq('track', 'Purchase', { value: displayPrice, currency: currCode });
+      if (window.ttq) window.ttq.track('CompletePayment', { value: displayPrice, currency: currCode });
     }
   };
+
+  const autoBuyButtonText = (() => {
+    const raw = cta?.buyButtonText || '¡QUIERO MI ACCESO CON YAPE / PLIN!';
+    if (/plin/i.test(raw)) return raw;
+    if (/yape/i.test(raw)) return raw.replace(/yape/i, 'YAPE / PLIN');
+    return '¡QUIERO MI ACCESO CON YAPE / PLIN!';
+  })();
 
   const ctaColor = theme?.ctaColor || '#16a34a';
   const primaryColor = theme?.primaryColor || '#742384';
@@ -477,14 +486,16 @@ export default function FunnelRenderer({ funnel, isPreview = false, onTrack }) {
               <span>
                 {paymentMode === 'hotmart'
                   ? funnel?.payment?.hotmartButtonText || cta?.buyButtonText || 'COMPRAR AHORA'
+                  : paymentMode === 'auto'
+                  ? autoBuyButtonText
                   : cta?.buyButtonText || 'COMPRAR AHORA'}
               </span>
             </button>
-            {cta?.buyButtonSubtext && (
+            {(cta?.buyButtonSubtext || paymentMode === 'auto') && (
               <p className="text-xs text-center text-slate-500 flex items-center justify-center gap-1.5 font-medium">
-                <Lock className="w-3.5 h-3.5 text-emerald-600" />
-                {paymentMode === 'auto' && /(whatsapp|captura)/i.test(cta.buyButtonSubtext)
-                  ? 'Verificación automática en segundos • Recibes tu enlace al instante'
+                <Lock className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                {paymentMode === 'auto'
+                  ? 'Pago único por Yape / Plin (incluye verificación automática por céntimos)'
                   : cta.buyButtonSubtext}
               </p>
             )}
@@ -786,6 +797,8 @@ export default function FunnelRenderer({ funnel, isPreview = false, onTrack }) {
               <span>
                 {paymentMode === 'hotmart'
                   ? funnel?.payment?.hotmartButtonText || cta?.buyButtonText || 'COMPRAR AHORA'
+                  : paymentMode === 'auto'
+                  ? autoBuyButtonText
                   : cta?.buyButtonText || 'COMPRAR AHORA'}
               </span>
             </button>

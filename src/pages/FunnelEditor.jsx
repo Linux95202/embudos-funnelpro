@@ -517,6 +517,9 @@ export default function FunnelEditor() {
                 </div>
 
                 <SectionTitle title="Imagen Principal del Producto" />
+                <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
+                  💡 <strong>Tip de conversión:</strong> Sube portadas reales o 2–3 capturas de tu ebook/PDF por dentro para evitar curiosos que solo hacen clic para ver qué incluye.
+                </p>
                 <TextField
                   label="URL de la imagen del producto"
                   value={funnel.hero?.imageUrl}
