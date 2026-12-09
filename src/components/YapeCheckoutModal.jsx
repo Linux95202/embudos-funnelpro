@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { X, Copy, Check, ShieldCheck, Smartphone, ExternalLink, Clock, RefreshCw, Download } from 'lucide-react';
 import { buildHotmartCheckoutUrl } from '../utils/media.js';
+import DeliverySuccessAnimation from './DeliverySuccessAnimation.jsx';
 
 export default function YapeCheckoutModal({
   isOpen,
@@ -39,10 +40,11 @@ export default function YapeCheckoutModal({
     const productNameVal = funnel?.hero?.headline || funnel.name;
     const currVal = funnel?.pricing?.currency || 'S/';
 
+    const resolvedDeliveryUrl = selectedOffer?.autoDeliveryUrl || funnel?.payment?.autoDeliveryUrl || '';
     setAutoVerified(false);
     setAutoNotice('');
     setPollCount(0);
-    setAutoDeliveryUrl(funnel?.payment?.autoDeliveryUrl || '');
+    setAutoDeliveryUrl(resolvedDeliveryUrl);
 
     if (isPreview) {
       const cents = 0.14;
@@ -68,11 +70,12 @@ export default function YapeCheckoutModal({
         body: JSON.stringify({
           funnelId: funnel.id,
           slug: funnel.slug,
+          offerId: selectedOffer?.id || '',
           productName: productNameVal,
           offerTitle: offerTitleVal,
           baseAmount: amountVal,
           currency: currVal,
-          autoDeliveryUrl: funnel?.payment?.autoDeliveryUrl || '',
+          autoDeliveryUrl: resolvedDeliveryUrl,
           channel: ch,
           customerEmail: customerEmail.trim(),
           emailConsent,
@@ -389,21 +392,10 @@ export default function YapeCheckoutModal({
 
           {currentTab === 'auto' ? (
             <div className="space-y-3.5">
-              {/* AutoPay Verified Success State with Celebration & Delivery Animation */}
+              {/* AutoPay Verified Success State with HTML/CSS Delivery Courier Animation */}
               {autoVerified ? (
-                <div className="animate-bounce-in bg-gradient-to-br from-emerald-50 via-white to-teal-50 border-2 border-emerald-400 rounded-3xl p-5 text-center space-y-3.5 shadow-xl relative overflow-hidden">
-                  <div className="flex items-center justify-center gap-3">
-                    <img
-                      src="/logos/delivery-party.png"
-                      alt="Pago verificado"
-                      className="w-16 h-16 object-contain drop-shadow-md animate-bounce"
-                    />
-                    <img
-                      src="/logos/delivery-gift.png"
-                      alt="Entrega automática"
-                      className="w-14 h-14 object-contain drop-shadow-md"
-                    />
-                  </div>
+                <div className="animate-bounce-in bg-gradient-to-br from-emerald-50 via-white to-teal-50 border-2 border-emerald-400 rounded-3xl p-4 sm:p-5 text-center space-y-3.5 shadow-xl relative overflow-hidden">
+                  <DeliverySuccessAnimation />
 
                   <div className="space-y-1">
                     <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-emerald-600 text-white text-[10px] font-black uppercase tracking-wider shadow-sm">

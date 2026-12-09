@@ -861,6 +861,17 @@ export default function FunnelEditor() {
                         placeholder="(Opcional) URL de pago Hotmart específica para este pack: https://pay.hotmart.com/..."
                         className="w-full px-3 py-1.5 rounded-lg border border-orange-200 text-xs bg-orange-50/40"
                       />
+                      <input
+                        type="text"
+                        value={offer.autoDeliveryUrl || ''}
+                        onChange={(e) => {
+                          const next = [...funnel.pricing.offers];
+                          next[idx] = { ...next[idx], autoDeliveryUrl: e.target.value };
+                          updatePath('pricing.offers', next);
+                        }}
+                        placeholder="(Opcional) URL de entrega automática para este pack: https://drive.google.com/..."
+                        className="w-full px-3 py-1.5 rounded-lg border border-emerald-200 text-xs bg-emerald-50/40"
+                      />
                     </div>
                   ))}
                 </div>

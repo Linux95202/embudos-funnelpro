@@ -703,7 +703,8 @@ app.post('/api/autopay/create', async (req, res) => {
     const currency = String(body.currency || funnel?.pricing?.currency || 'S/');
     const channel = body.channel === 'plin' ? 'plin' : 'yape';
     const customerEmail = String(body.customerEmail || '').trim().toLowerCase();
-    const deliveryUrl = String(body.autoDeliveryUrl || funnel?.payment?.autoDeliveryUrl || '');
+    const matchedOffer = (funnel?.pricing?.offers || []).find((o) => o.id === body.offerId || o.title === offerTitle);
+    const deliveryUrl = String(body.autoDeliveryUrl || matchedOffer?.autoDeliveryUrl || funnel?.payment?.autoDeliveryUrl || '');
 
     const now = Date.now();
     // Collect active pending exact amounts within 5-minute window to avoid collisions

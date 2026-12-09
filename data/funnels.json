@@ -1,5 +1,187 @@
 [
   {
+    "id": "fnl_1796850057335_4dpwb",
+    "name": "Acceso a Claude",
+    "slug": "acceso-claude",
+    "status": "published",
+    "createdAt": "2026-12-09T21:00:57.335Z",
+    "updatedAt": "2026-12-09T21:16:28.092Z",
+    "theme": {
+      "primaryColor": "#D97757",
+      "ctaColor": "#16A34A",
+      "accentColor": "#f59e0b",
+      "bgStyle": "light"
+    },
+    "header": {
+      "topBarEnabled": true,
+      "topBarText": "⚡ ACCESO DIGITAL • PAGA CON YAPE"
+    },
+    "hero": {
+      "badgeText": "TRABAJA MÁS RÁPIDO CON IA",
+      "headline": "Deja de perder horas: usa Claude para escribir, resumir y ordenar tus ideas",
+      "subheadline": "Obtén instrucciones digitales para acceder y empezar a usar Claude. Paga con Yape y envía tu captura por WhatsApp para recibir orientación de acceso.",
+      "imageUrl": "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=900&q=80",
+      "videoUrl": "",
+      "videoAsHero": false,
+      "galleryUrls": [
+        "https://images.unsplash.com/photo-1583394838336-acd977736f90?auto=format&fit=crop&w=600&q=80",
+        "https://images.unsplash.com/photo-1484704849700-f032a568e944?auto=format&fit=crop&w=600&q=80"
+      ],
+      "videoUrls": [],
+      "rating": 4.9,
+      "reviewsCount": 264
+    },
+    "urgency": {
+      "timerEnabled": true,
+      "timerLabel": "Oferta digital disponible por tiempo limitado",
+      "timerMode": "evergreen",
+      "timerMinutes": 15,
+      "timerEndDate": "",
+      "stockEnabled": true,
+      "stockRemaining": 7,
+      "stockText": "Quedan {stock} accesos promocionales"
+    },
+    "pricing": {
+      "currency": "S/",
+      "originalPrice": 99,
+      "offerPrice": 39,
+      "discountBadge": "AHORRAS 60%",
+      "offers": [
+        {
+          "id": "off_1",
+          "title": "Acceso Esencial a Claude",
+          "subtitle": "Instrucciones digitales para comenzar a usar Claude y aprovechar sus funciones.",
+          "price": 39,
+          "originalPrice": 99,
+          "badge": ""
+        },
+        {
+          "id": "off_2",
+          "title": "Pack Claude Productividad",
+          "subtitle": "Acceso Esencial más guía digital de uso, prompts prácticos y ejemplos para tareas cotidianas.",
+          "price": 59,
+          "originalPrice": 179,
+          "badge": "MÁS VENDIDO 🔥"
+        }
+      ]
+    },
+    "cta": {
+      "buyButtonText": "¡QUIERO EMPEZAR CON CLAUDE!",
+      "buyButtonSubtext": "Entrega digital por WhatsApp tras verificar tu pago con Yape.",
+      "stickyCtaEnabled": true,
+      "whatsappDirectEnabled": true,
+      "whatsappDirectNumber": "51987654321",
+      "whatsappDirectText": "Consultar por WhatsApp",
+      "whatsappDirectMessage": "Hola, quiero saber qué incluye el acceso digital a Claude y cómo lo recibo después de pagar con Yape."
+    },
+    "payment": {
+      "mode": "auto",
+      "yapeEnabled": true,
+      "hotmartUrl": "",
+      "hotmartButtonText": "Pagar con Tarjeta / Hotmart (Entrega Automática)",
+      "autoDeliveryUrl": "",
+      "plinNumber": "987 654 321",
+      "plinName": "Carlos Mendoza Quispe",
+      "plinQrUrl": "",
+      "yapeQrUrl": "https://api.qrserver.com/v1/create-qr-code/?size=280x280&data=yape://pay?phone=987654321",
+      "yapeNumber": "987 654 321",
+      "yapeName": "Carlos Mendoza Quispe",
+      "yapeInstructions": "Escanea el QR o yapea al número indicado por el monto exacto de la opción elegida.",
+      "proofWhatsappNumber": "51987654321",
+      "proofButtonText": "Enviar captura de pago por WhatsApp",
+      "proofMessageTemplate": "Hola! Acabo de yapear {monto} por \"{producto}\" ({oferta}). Adjunto mi captura para recibir las instrucciones digitales.",
+      "extraMethods": [
+        {
+          "id": "plin",
+          "name": "Plin (Opcional)",
+          "enabled": false,
+          "detail": "987 654 321 — Carlos Mendoza"
+        }
+      ],
+      "autoQrUrl": "",
+      "autoNumber": "932009269",
+      "autoName": "SAMUEL DIA*",
+      "autoShowNumber": false
+    },
+    "content": {
+      "benefits": [
+        {
+          "icon": "zap",
+          "title": "Ahorra tiempo en tareas de texto",
+          "description": "Usa Claude para redactar, resumir y organizar información con instrucciones claras."
+        },
+        {
+          "icon": "shield",
+          "title": "Guía práctica para empezar",
+          "description": "Recibe instrucciones digitales y, en el pack completo, prompts y ejemplos para orientar tus consultas."
+        },
+        {
+          "icon": "check",
+          "title": "Recepción digital por WhatsApp",
+          "description": "Envía la captura de Yape para verificar el pago y recibir las indicaciones de acceso."
+        }
+      ],
+      "testimonials": [
+        {
+          "name": "Lucía M.",
+          "city": "Lima",
+          "rating": 5,
+          "text": "La guía me ayudó a ordenar mis ideas y preparar borradores más rápido. Me gustaron los ejemplos claros."
+        },
+        {
+          "name": "Camila R.",
+          "city": "Arequipa",
+          "rating": 5,
+          "text": "Uso Claude para resumir textos y estructurar tareas. Los prompts del pack me dieron un buen punto de partida."
+        },
+        {
+          "name": "Andrea V.",
+          "city": "Trujillo",
+          "rating": 5,
+          "text": "Recibí las instrucciones por WhatsApp y pude empezar siguiendo los pasos. Es práctico para el día a día."
+        }
+      ],
+      "faqs": [
+        {
+          "question": "¿Qué recibo al comprar Claude?",
+          "answer": "Recibes instrucciones digitales para comenzar a usar Claude. El Pack Claude Productividad también incluye una guía de uso, prompts prácticos y ejemplos."
+        },
+        {
+          "question": "¿Cómo recibo las instrucciones después de pagar con Yape?",
+          "answer": "Yapea el monto de la opción elegida y envía la captura por WhatsApp. Tras verificar el pago, te compartimos las instrucciones digitales."
+        }
+      ],
+      "guaranteeText": "Antes de pagar, verifica qué incluye cada opción. La entrega es digital y se coordina por WhatsApp tras confirmar el pago.",
+      "fomoEnabled": true,
+      "valueStack": [
+        {
+          "title": "Instrucciones digitales para empezar a usar Claude",
+          "value": "S/ 39",
+          "isFreeBonus": false
+        },
+        {
+          "title": "Guía digital de uso con prompts y ejemplos prácticos",
+          "value": "S/ 39",
+          "isFreeBonus": true
+        },
+        {
+          "title": "Orientación inicial para completar el acceso por WhatsApp",
+          "value": "S/ 19",
+          "isFreeBonus": true
+        }
+      ]
+    },
+    "tracking": {
+      "metaPixelId": "",
+      "tiktokPixelId": ""
+    },
+    "stats": {
+      "views": 5,
+      "buyClicks": 5,
+      "proofClicks": 0
+    }
+  },
+  {
     "id": "fnl_1796162022494_9r7oa",
     "name": "Mega Pack Amigurumis",
     "slug": "mega-pack-25000-amigurumis",
@@ -161,8 +343,8 @@
       "tiktokPixelId": ""
     },
     "stats": {
-      "views": 49,
-      "buyClicks": 22,
+      "views": 56,
+      "buyClicks": 26,
       "proofClicks": 0
     }
   },

@@ -66,3 +66,104 @@
 .animate-bounce-in {
   animation: bounce-in 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
+
+@keyframes courier-arrive {
+  0% {
+    opacity: 0;
+    transform: translateX(-90px);
+  }
+  55% {
+    opacity: 1;
+    transform: translateX(4px);
+  }
+  75% {
+    transform: translateX(-2px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes box-drop {
+  0% {
+    opacity: 0;
+    transform: translate(-50px, -28px) scale(0.8);
+  }
+  55% {
+    opacity: 1;
+    transform: translate(0, -14px) scale(1.05);
+  }
+  80% {
+    transform: translate(0, 2px) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(0, 0) scale(1);
+  }
+}
+
+@keyframes thumb-cheer {
+  0%, 50% {
+    opacity: 0;
+    transform: scale(0.5) rotate(25deg);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(1.2) rotate(-10deg);
+  }
+  85%, 100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+@keyframes bubble-pop {
+  0%, 55% {
+    opacity: 0;
+    transform: translate(-50%, 10px) scale(0.7);
+  }
+  80% {
+    opacity: 1;
+    transform: translate(-50%, -3px) scale(1.06);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+}
+
+@keyframes sparkle-float {
+  0%, 100% {
+    transform: translateY(0) scale(0.9);
+    opacity: 0.7;
+  }
+  50% {
+    transform: translateY(-7px) scale(1.25);
+    opacity: 1;
+  }
+}
+
+.delivery-courier-walk {
+  animation: courier-arrive 1.1s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.delivery-box-drop {
+  animation: box-drop 1.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.delivery-thumb-up {
+  animation: thumb-cheer 1.5s ease-out forwards;
+}
+
+.delivery-bubble-pop {
+  animation: bubble-pop 1.6s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.delivery-sparkle {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  border-radius: 9999px;
+  animation: sparkle-float 2s infinite ease-in-out;
+}
