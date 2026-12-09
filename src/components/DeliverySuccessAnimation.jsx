@@ -8,7 +8,7 @@ export default function DeliverySuccessAnimation() {
       <span className="delivery-sparkle right-14 top-12 bg-sky-500" style={{ animationDelay: '1.1s' }} />
 
       {/* Speech Bubble above courier's head */}
-      <div className="delivery-bubble-pop absolute top-2.5 left-1/2 -translate-x-1/2 z-20 whitespace-nowrap">
+      <div className="delivery-bubble-pop absolute top-2.5 inset-x-0 flex flex-col items-center z-20 px-2">
         <div className="bg-gradient-to-r from-emerald-600 via-teal-500 to-emerald-600 text-white font-black text-[11px] sm:text-xs px-3.5 py-1.5 rounded-full shadow-lg border-2 border-white flex items-center gap-1.5">
           <span>🎉</span>
           <span>¡PEDIDO ENTREGADO CON ÉXITO!</span>
