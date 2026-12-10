@@ -21,6 +21,7 @@ import {
   KeyRound,
   ShieldCheck,
   QrCode,
+  Sparkles,
 } from 'lucide-react';
 
 export default function Dashboard() {
