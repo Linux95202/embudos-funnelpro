@@ -548,35 +548,6 @@ export default function Dashboard() {
                     />
                   </div>
                 </div>
-
-                {/* Switch: Show phone number in Pago Automático */}
-                <label className="flex items-center justify-between gap-3 bg-slate-50 border border-slate-200 rounded-xl p-3 cursor-pointer">
-                  <div>
-                    <span className="block text-xs font-extrabold text-slate-800">
-                      Mostrar número de pago en Pago Automático
-                    </span>
-                    <span className="block text-[11px] text-slate-500">
-                      Encendido: muestra el número + botón copiar. Apagado: solo QR descargable.
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={Boolean(qrDefaults.autoShowNumber)}
-                    onClick={() =>
-                      setQrDefaults((prev) => ({ ...prev, autoShowNumber: !prev.autoShowNumber }))
-                    }
-                    className={`relative inline-flex h-6 w-11 shrink-0 rounded-full border-2 border-transparent transition-colors cursor-pointer ${
-                      qrDefaults.autoShowNumber ? 'bg-emerald-600' : 'bg-slate-300'
-                    }`}
-                  >
-                    <span
-                      className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${
-                        qrDefaults.autoShowNumber ? 'translate-x-5' : 'translate-x-0'
-                      }`}
-                    />
-                  </button>
-                </label>
               </div>
             </div>
           </form>
