@@ -28,13 +28,17 @@ export default function Dashboard() {
   const [orders, setOrders] = useState([]);
   const [emails, setEmails] = useState([]);
   const [selectedEmails, setSelectedEmails] = useState([]);
-  const [smtpConfig, setSmtpConfig] = useState({ configured: false, host: 'smtp.gmail.com', port: 465, user: '', fromName: 'Ofertas Exclusivas' });
+  const [smtpConfig, setSmtpConfig] = useState({ configured: false, host: 'smtp.gmail.com', port: 465, user: '', fromName: 'Ofertas Exclusivas', autoSendDeliveryEmail: false });
   const [smtpPass, setSmtpPass] = useState('');
   const [showSmtp, setShowSmtp] = useState(false);
   const [rmFunnelId, setRmFunnelId] = useState('');
+  const [rmSegment, setRmSegment] = useState('todos');
+  const [rmProductFilter, setRmProductFilter] = useState('');
   const [rmSubject, setRmSubject] = useState('');
   const [rmMessage, setRmMessage] = useState('');
   const [rmSending, setRmSending] = useState(false);
+  const [rmProgress, setRmProgress] = useState({ sent: 0, total: 0 });
+  const [rmGenerating, setRmGenerating] = useState(false);
   const [rmStatus, setRmStatus] = useState('');
   const [autoPayConfig, setAutoPayConfig] = useState({ configured: false, apiKey: '', apiSecretMasked: '', hasSecret: false, providerName: 'Verificación Automática Yape / Plin' });
   const [autoApiSecret, setAutoApiSecret] = useState('');
@@ -119,28 +123,81 @@ export default function Dashboard() {
     }
   };
 
+  const handleToggleAutoDeliveryEmail = async () => {
+    const nextVal = !smtpConfig.autoSendDeliveryEmail;
+    setSmtpConfig((prev) => ({ ...prev, autoSendDeliveryEmail: nextVal }));
+    const res = await fetch('/api/remarketing/smtp', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...smtpConfig, autoSendDeliveryEmail: nextVal }),
+    });
+    if (res.ok) {
+      setRmStatus(
+        nextVal
+          ? '✅ Envío automático del producto al Gmail activado.'
+          : 'ℹ️ Envío automático al Gmail desactivado (entrega solo en pantalla).'
+      );
+    }
+  };
+
+  const handleGenerateRemarketingCopy = async (segmentOverride) => {
+    const targetSeg = segmentOverride || rmSegment;
+    const targetFunnel = rmFunnelId || funnels[0]?.id || '';
+    if (!targetFunnel) {
+      setRmStatus('⚠️ Crea o selecciona primero un embudo.');
+      return;
+    }
+    setRmFunnelId(targetFunnel);
+    setRmGenerating(true);
+    try {
+      const res = await fetch('/api/remarketing/generate-copy', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ funnelId: targetFunnel, segment: targetSeg }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setRmSubject(data.subject || '');
+        setRmMessage(data.message || '');
+        setRmStatus('✨ Correo generado según tu segmento y embudo.');
+      }
+    } finally {
+      setRmGenerating(false);
+    }
+  };
+
   const handleSendRemarketing = async () => {
     setRmSending(true);
     setRmStatus('');
     const fnl = funnels.find((f) => f.id === rmFunnelId);
     const funnelUrl = fnl ? `${window.location.origin}/f/${fnl.slug}` : '';
+    const CHUNK_SIZE = 10;
+    const total = selectedEmails.length;
+    setRmProgress({ sent: 0, total });
+    let totalSent = 0;
+
     try {
-      const res = await fetch('/api/remarketing/send', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          emails: selectedEmails,
-          subject: rmSubject,
-          message: rmMessage,
-          funnelUrl,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setRmStatus(`⚠️ ${data.error}`);
-      } else {
-        setRmStatus(`✅ ¡Campaña enviada con éxito a ${data.sentCount} correo(s)!`);
+      for (let i = 0; i < total; i += CHUNK_SIZE) {
+        const batch = selectedEmails.slice(i, i + CHUNK_SIZE);
+        const res = await fetch('/api/remarketing/send', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            emails: batch,
+            subject: rmSubject,
+            message: rmMessage,
+            funnelUrl,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          setRmStatus(`⚠️ Lote detenido en ${totalSent}/${total}: ${data.error}`);
+          return;
+        }
+        totalSent += data.sentCount || batch.length;
+        setRmProgress({ sent: totalSent, total });
       }
+      setRmStatus(`✅ ¡Campaña enviada con éxito en lotes a ${totalSent} correo(s)!`);
     } catch (err) {
       setRmStatus(`⚠️ ${err.message}`);
     } finally {
@@ -720,249 +777,415 @@ export default function Dashboard() {
             </div>
           </div>
         ) : activeView === 'remarketing' ? (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            {/* Left: Captured Email List */}
-            <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
-              <div className="flex items-center justify-between gap-2">
-                <div>
-                  <h2 className="font-black text-base text-slate-900">Correos de Clientes</h2>
-                  <p className="text-xs text-slate-500">Capturados desde el modal de Yape</p>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <button
-                    onClick={() => {
-                      navigator.clipboard?.writeText(selectedEmails.join(', '));
-                      setRmStatus('📋 Correos copiados al portapapeles.');
-                    }}
-                    disabled={selectedEmails.length === 0}
-                    className="px-2.5 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer disabled:opacity-50"
-                  >
-                    Copiar
-                  </button>
-                  <button
-                    onClick={handleExportCsv}
-                    disabled={emails.length === 0}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer disabled:opacity-50"
-                  >
-                    <Download className="w-3.5 h-3.5" /> CSV
-                  </button>
-                </div>
-              </div>
+          (() => {
+            const productOptions = Array.from(new Set(emails.map((e) => e.lastProduct).filter(Boolean)));
+            const filteredEmails = emails.filter((item) => {
+              if (rmSegment === 'comprador' && item.status !== 'comprador') return false;
+              if (rmSegment === 'abandono' && item.status !== 'abandono') return false;
+              if (rmProductFilter && item.lastProduct !== rmProductFilter) return false;
+              return true;
+            });
+            const buyersCount = emails.filter((e) => e.status === 'comprador').length;
+            const abandonCount = emails.filter((e) => e.status !== 'comprador').length;
 
-              {emails.length === 0 ? (
-                <div className="p-8 text-center text-xs text-slate-500 bg-slate-50 rounded-xl border border-slate-100">
-                  Aún no hay correos capturados. Cuando tus clientes ingresen su correo en el modal de Yape antes de enviar la captura, aparecerán aquí listos para remarketing.
-                </div>
-              ) : (
-                <div className="divide-y divide-slate-100 max-h-[420px] overflow-y-auto border border-slate-100 rounded-xl">
-                  {emails.map((item) => {
-                    const checked = selectedEmails.includes(item.email);
-                    return (
-                      <label
-                        key={item.email}
-                        className="flex items-center justify-between gap-3 p-3 hover:bg-slate-50 cursor-pointer text-xs"
+            return (
+              <div className="space-y-5">
+                {/* Top Card: SMTP + Auto-Delivery Email Toggle */}
+                <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <h2 className="font-black text-base text-slate-900">
+                        ⚙️ Configuración de Correo y Entrega Automática al Gmail
+                      </h2>
+                      <p className="text-xs text-slate-500">
+                        Conecta tu correo SMTP una sola vez para enviar campañas de remarketing y entregas automáticas.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowSmtp((v) => !v)}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                    >
+                      <Settings className="w-3.5 h-3.5" />
+                      <span>{smtpConfig.configured ? 'SMTP Conectado ✅' : 'Configurar SMTP'}</span>
+                    </button>
+                  </div>
+
+                  {/* Option 5 Toggle: Auto-send product delivery link to buyer's Gmail */}
+                  <label className="flex items-center justify-between gap-4 bg-emerald-50/70 border border-emerald-200 rounded-xl p-3.5 cursor-pointer">
+                    <div className="space-y-0.5">
+                      <span className="block text-xs font-black text-emerald-950">
+                        📧 Enviar enlace de descarga automáticamente al Gmail al confirmar el pago
+                      </span>
+                      <span className="block text-[11px] text-emerald-800">
+                        Encendido: al verificar un Pago Automático, también envía el enlace de entrega al Gmail del cliente (requiere SMTP conectado). Apagado: se mantiene la entrega solo en pantalla.
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={Boolean(smtpConfig.autoSendDeliveryEmail)}
+                      onClick={handleToggleAutoDeliveryEmail}
+                      className={`relative inline-flex h-6 w-11 shrink-0 rounded-full border-2 border-transparent transition-colors cursor-pointer ${
+                        smtpConfig.autoSendDeliveryEmail ? 'bg-emerald-600' : 'bg-slate-300'
+                      }`}
+                    >
+                      <span
+                        className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${
+                          smtpConfig.autoSendDeliveryEmail ? 'translate-x-5' : 'translate-x-0'
+                        }`}
+                      />
+                    </button>
+                  </label>
+
+                  {showSmtp && (
+                    <form
+                      onSubmit={handleSaveSmtp}
+                      className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-3 text-xs"
+                    >
+                      <p className="font-bold text-slate-800">
+                        Configuración SMTP (Gmail + Contraseña de aplicación, o Brevo / Resend)
+                      </p>
+                      <p className="text-[11px] text-slate-500">
+                        Para evitar Spam y cumplir con Google, cada campaña añade botón de baja en 1 clic y pausa de 1.2s entre correos.
+                      </p>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <input
+                          type="text"
+                          placeholder="Host (smtp.gmail.com)"
+                          value={smtpConfig.host}
+                          onChange={(e) => setSmtpConfig({ ...smtpConfig, host: e.target.value })}
+                          className="px-3 py-2 rounded-lg border border-slate-300 bg-white"
+                        />
+                        <input
+                          type="number"
+                          placeholder="Puerto (465)"
+                          value={smtpConfig.port}
+                          onChange={(e) => setSmtpConfig({ ...smtpConfig, port: Number(e.target.value) })}
+                          className="px-3 py-2 rounded-lg border border-slate-300 bg-white"
+                        />
+                        <input
+                          type="email"
+                          required
+                          placeholder="Tu correo (tucorreo@gmail.com)"
+                          value={smtpConfig.user}
+                          onChange={(e) => setSmtpConfig({ ...smtpConfig, user: e.target.value })}
+                          className="px-3 py-2 rounded-lg border border-slate-300 bg-white"
+                        />
+                        <input
+                          type="password"
+                          placeholder="Contraseña de aplicación"
+                          value={smtpPass}
+                          onChange={(e) => setSmtpPass(e.target.value)}
+                          className="px-3 py-2 rounded-lg border border-slate-300 bg-white"
+                        />
+                      </div>
+                      <button
+                        type="submit"
+                        className="px-4 py-2 rounded-lg bg-slate-900 text-white font-bold cursor-pointer"
                       >
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            onChange={(e) => {
-                              if (e.target.checked) {
-                                setSelectedEmails((prev) => [...prev, item.email]);
-                              } else {
-                                setSelectedEmails((prev) => prev.filter((x) => x !== item.email));
-                              }
-                            }}
-                            className="accent-[#742384]"
-                          />
-                          <div className="min-w-0">
-                            <p className="font-bold text-slate-900 truncate">{item.email}</p>
-                            <p className="text-[11px] text-slate-500 truncate">
-                              Último interés: {item.lastProduct}
-                            </p>
-                          </div>
-                        </div>
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-100 text-purple-800 shrink-0">
-                          {item.count}x
-                        </span>
-                      </label>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-
-            {/* Right: Remarketing Composer */}
-            <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
-              <div className="flex items-center justify-between gap-2">
-                <div>
-                  <h2 className="font-black text-base text-slate-900">
-                    Enviar Campaña de Nuevo Producto
-                  </h2>
-                  <p className="text-xs text-slate-500">
-                    Elige uno de tus embudos para promocionarlo por correo a tus clientes anteriores
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setShowSmtp((v) => !v)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
-                >
-                  <Settings className="w-3.5 h-3.5" />
-                  <span>{smtpConfig.configured ? 'SMTP Listo ✅' : 'Configurar SMTP'}</span>
-                </button>
-              </div>
-
-              {showSmtp && (
-                <form
-                  onSubmit={handleSaveSmtp}
-                  className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-3 text-xs"
-                >
-                  <p className="font-bold text-slate-800">
-                    Configuración SMTP (Gmail + Contraseña de aplicación, o Brevo / Resend para envíos masivos)
-                  </p>
-                  <p className="text-[11px] text-slate-500">
-                    Para cumplir con las normas de Google y evitar Spam, el sistema añade automáticamente botón de baja (1 clic) y pausa de 1.2s entre envíos.
-                  </p>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    <input
-                      type="text"
-                      placeholder="Host (smtp.gmail.com)"
-                      value={smtpConfig.host}
-                      onChange={(e) => setSmtpConfig({ ...smtpConfig, host: e.target.value })}
-                      className="px-3 py-2 rounded-lg border border-slate-300 bg-white"
-                    />
-                    <input
-                      type="number"
-                      placeholder="Puerto (465)"
-                      value={smtpConfig.port}
-                      onChange={(e) => setSmtpConfig({ ...smtpConfig, port: Number(e.target.value) })}
-                      className="px-3 py-2 rounded-lg border border-slate-300 bg-white"
-                    />
-                    <input
-                      type="email"
-                      required
-                      placeholder="Tu correo (tucorreo@gmail.com)"
-                      value={smtpConfig.user}
-                      onChange={(e) => setSmtpConfig({ ...smtpConfig, user: e.target.value })}
-                      className="px-3 py-2 rounded-lg border border-slate-300 bg-white"
-                    />
-                    <input
-                      type="password"
-                      placeholder="Contraseña de aplicación"
-                      value={smtpPass}
-                      onChange={(e) => setSmtpPass(e.target.value)}
-                      className="px-3 py-2 rounded-lg border border-slate-300 bg-white"
-                    />
-                  </div>
-                  <button
-                    type="submit"
-                    className="px-4 py-2 rounded-lg bg-slate-900 text-white font-bold cursor-pointer"
-                  >
-                    Guardar SMTP
-                  </button>
-                </form>
-              )}
-
-              <div className="space-y-3">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Nuevo Embudo / Producto a promocionar
-                  </label>
-                  <select
-                    value={rmFunnelId}
-                    onChange={(e) => handleSelectRemarketingFunnel(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-purple-600"
-                  >
-                    <option value="">-- Selecciona un embudo para auto-llenar --</option>
-                    {funnels.map((f) => (
-                      <option key={f.id} value={f.id}>
-                        {f.name} (/f/{f.slug})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Asunto del correo
-                  </label>
-                  <input
-                    type="text"
-                    value={rmSubject}
-                    onChange={(e) => setRmSubject(e.target.value)}
-                    placeholder="Ej. 🔥 Nuevo Pack disponible con descuento especial para ti"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-purple-600"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Mensaje de remarketing
-                  </label>
-                  <textarea
-                    rows={6}
-                    value={rmMessage}
-                    onChange={(e) => setRmMessage(e.target.value)}
-                    placeholder="Escribe tu oferta de remarketing..."
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs focus:outline-none focus:ring-2 focus:ring-purple-600"
-                  />
-                </div>
-
-                {/* Google / Gmail Anti-Spam Compliance Guard */}
-                <div
-                  className={`rounded-xl p-3 border text-xs space-y-1.5 ${
-                    spamWarnings.length === 0
-                      ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                      : 'bg-amber-50 border-amber-200 text-amber-900'
-                  }`}
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2 font-bold">
-                    <span className="flex items-center gap-1.5">
-                      <img src="/logos/gmail.svg" alt="" className="w-4 h-4" />
-                      {spamWarnings.length === 0
-                        ? 'Cumplimiento Gmail / Anti-Spam: Óptimo ✅'
-                        : 'Revisar entregabilidad antes de enviar ⚠️'}
-                    </span>
-                    <span className="text-[10px] font-semibold bg-white/80 px-2 py-0.5 rounded-full border border-black/10">
-                      Link de baja 1-clic + Pausa 1.2s activos
-                    </span>
-                  </div>
-                  {spamWarnings.length > 0 && (
-                    <ul className="list-disc pl-4 text-[11px] space-y-0.5">
-                      {spamWarnings.map((w, i) => (
-                        <li key={i}>{w}</li>
-                      ))}
-                    </ul>
+                        Guardar SMTP
+                      </button>
+                    </form>
                   )}
                 </div>
 
-                {rmStatus && (
-                  <p className="text-xs font-bold text-slate-800 bg-slate-100 px-3 py-2 rounded-xl">
-                    {rmStatus}
-                  </p>
-                )}
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                  {/* Left: Step 1 — Segmented Contacts */}
+                  <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-3.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <h2 className="font-black text-base text-slate-900">
+                          1. Elige tus Contactos
+                        </h2>
+                        <p className="text-xs text-slate-500">
+                          Incluye compradores y quienes abandonaron el pago
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          onClick={() => {
+                            navigator.clipboard?.writeText(selectedEmails.join(', '));
+                            setRmStatus('📋 Correos copiados al portapapeles.');
+                          }}
+                          disabled={selectedEmails.length === 0}
+                          className="px-2.5 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer disabled:opacity-50"
+                        >
+                          Copiar
+                        </button>
+                        <button
+                          onClick={handleExportCsv}
+                          disabled={emails.length === 0}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-xs font-bold text-slate-700 cursor-pointer disabled:opacity-50"
+                        >
+                          <Download className="w-3.5 h-3.5" /> CSV
+                        </button>
+                      </div>
+                    </div>
 
-                <div className="flex flex-wrap items-center gap-3 pt-1">
-                  <button
-                    type="button"
-                    onClick={handleSendRemarketing}
-                    disabled={rmSending || selectedEmails.length === 0}
-                    className="flex-1 flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-[#742384] hover:bg-[#5e1b6b] text-white font-bold text-xs shadow cursor-pointer disabled:opacity-50"
-                  >
-                    <Send className="w-4 h-4" />
-                    <span>
-                      {rmSending
-                        ? 'Enviando...'
-                        : `Enviar por SMTP a ${selectedEmails.length} cliente(s)`}
-                    </span>
-                  </button>
-                  <a
-                    href={`mailto:?bcc=${encodeURIComponent(
-                      selectedEmails.join(',')
-                    )}&subject=${encodeURIComponent(rmSubject)}&body=${encodeURIComponent(
-                      rmMessage
-                    )}`}
+                    {/* Segment Filter Pills */}
+                    <div className="flex flex-wrap gap-1.5 text-[11px] font-bold">
+                      {[
+                        { id: 'todos', label: `Todos (${emails.length})` },
+                        { id: 'comprador', label: `✅ Compraron (${buyersCount})` },
+                        { id: 'abandono', label: `⏱️ Abandonaron (${abandonCount})` },
+                      ].map((seg) => (
+                        <button
+                          key={seg.id}
+                          type="button"
+                          onClick={() => setRmSegment(seg.id)}
+                          className={`px-2.5 py-1.5 rounded-lg border transition cursor-pointer ${
+                            rmSegment === seg.id
+                              ? 'bg-[#742384] text-white border-[#742384]'
+                              : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                          }`}
+                        >
+                          {seg.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    {/* Filter by Product & Select Visible */}
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <select
+                        value={rmProductFilter}
+                        onChange={(e) => setRmProductFilter(e.target.value)}
+                        className="flex-1 min-w-[160px] px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs bg-white"
+                      >
+                        <option value="">Todos los productos</option>
+                        {productOptions.map((prod) => (
+                          <option key={prod} value={prod}>
+                            {prod}
+                          </option>
+                        ))}
+                      </select>
+                      <div className="flex items-center gap-1.5 text-[11px]">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedEmails(filteredEmails.map((e) => e.email))}
+                          className="px-2 py-1 rounded-md bg-purple-50 text-purple-800 font-bold hover:bg-purple-100 cursor-pointer"
+                        >
+                          Marcar visibles
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedEmails([])}
+                          className="px-2 py-1 rounded-md bg-slate-100 text-slate-600 font-bold hover:bg-slate-200 cursor-pointer"
+                        >
+                          Limpiar
+                        </button>
+                      </div>
+                    </div>
+
+                    {filteredEmails.length === 0 ? (
+                      <div className="p-8 text-center text-xs text-slate-500 bg-slate-50 rounded-xl border border-slate-100">
+                        No hay correos en este segmento todavía. Cuando un cliente ingrese su @gmail.com para pagar, quedará guardado aquí automáticamente.
+                      </div>
+                    ) : (
+                      <div className="divide-y divide-slate-100 max-h-[400px] overflow-y-auto border border-slate-100 rounded-xl">
+                        {filteredEmails.map((item) => {
+                          const checked = selectedEmails.includes(item.email);
+                          const isBuyer = item.status === 'comprador';
+                          return (
+                            <label
+                              key={item.email}
+                              className="flex items-center justify-between gap-3 p-3 hover:bg-slate-50 cursor-pointer text-xs"
+                            >
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={(e) => {
+                                    if (e.target.checked) {
+                                      setSelectedEmails((prev) => [...prev, item.email]);
+                                    } else {
+                                      setSelectedEmails((prev) => prev.filter((x) => x !== item.email));
+                                    }
+                                  }}
+                                  className="accent-[#742384]"
+                                />
+                                <div className="min-w-0">
+                                  <p className="font-bold text-slate-900 truncate">{item.email}</p>
+                                  <p className="text-[11px] text-slate-500 truncate">
+                                    {item.lastProduct}
+                                  </p>
+                                </div>
+                              </div>
+                              <span
+                                className={`text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${
+                                  isBuyer
+                                    ? 'bg-emerald-100 text-emerald-800'
+                                    : 'bg-amber-100 text-amber-800'
+                                }`}
+                              >
+                                {isBuyer ? '✅ Compró' : '⏱️ Abandonó'}
+                              </span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Right: Step 2 — AI Composer & Batch Sender */}
+                  <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
+                    <div>
+                      <h2 className="font-black text-base text-slate-900">
+                        2. Redacta y Envía tu Campaña
+                      </h2>
+                      <p className="text-xs text-slate-500">
+                        Elige el embudo a promocionar, genera el texto según el público y envía en lotes seguros.
+                      </p>
+                    </div>
+
+                    <div className="space-y-3">
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">
+                          Embudo / Producto a promocionar
+                        </label>
+                        <select
+                          value={rmFunnelId}
+                          onChange={(e) => handleSelectRemarketingFunnel(e.target.value)}
+                          className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-purple-600"
+                        >
+                          <option value="">-- Selecciona un embudo para auto-llenar --</option>
+                          {funnels.map((f) => (
+                            <option key={f.id} value={f.id}>
+                              {f.name} (/f/{f.slug})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      {/* AI & Quick Segment Templates */}
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          disabled={rmGenerating}
+                          onClick={() => handleGenerateRemarketingCopy(rmSegment)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-purple-50 hover:bg-purple-100 border border-purple-200 text-xs font-black text-[#742384] cursor-pointer"
+                        >
+                          <Sparkles className="w-3.5 h-3.5" />
+                          <span>{rmGenerating ? 'Redactando...' : 'Redactar automático según filtro'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={rmGenerating}
+                          onClick={() => handleGenerateRemarketingCopy('abandono')}
+                          className="px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-xs font-bold text-amber-900 cursor-pointer"
+                        >
+                          🔄 Recuperar abandonos
+                        </button>
+                        <button
+                          type="button"
+                          disabled={rmGenerating}
+                          onClick={() => handleGenerateRemarketingCopy('comprador')}
+                          className="px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-xs font-bold text-emerald-900 cursor-pointer"
+                        >
+                          🎁 Nuevo producto (compradores)
+                        </button>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">
+                          Asunto del correo
+                        </label>
+                        <input
+                          type="text"
+                          value={rmSubject}
+                          onChange={(e) => setRmSubject(e.target.value)}
+                          placeholder="Ej. Acceso especial hoy con descuento para ti"
+                          className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-purple-600"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">
+                          Mensaje de remarketing
+                        </label>
+                        <textarea
+                          rows={6}
+                          value={rmMessage}
+                          onChange={(e) => setRmMessage(e.target.value)}
+                          placeholder="Escribe tu oferta de remarketing..."
+                          className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs focus:outline-none focus:ring-2 focus:ring-purple-600"
+                        />
+                      </div>
+
+                      {/* Google / Gmail Anti-Spam Compliance Guard */}
+                      <div
+                        className={`rounded-xl p-3 border text-xs space-y-1.5 ${
+                          spamWarnings.length === 0
+                            ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                            : 'bg-amber-50 border-amber-200 text-amber-900'
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2 font-bold">
+                          <span className="flex items-center gap-1.5">
+                            <img src="/logos/gmail.svg" alt="" className="w-4 h-4" />
+                            {spamWarnings.length === 0
+                              ? 'Cumplimiento Gmail / Anti-Spam: Óptimo ✅'
+                              : 'Revisar entregabilidad antes de enviar ⚠️'}
+                          </span>
+                          <span className="text-[10px] font-semibold bg-white/80 px-2 py-0.5 rounded-full border border-black/10">
+                            Lotes de 10 + Baja 1-clic + Pausa 1.2s
+                          </span>
+                        </div>
+                        {spamWarnings.length > 0 && (
+                          <ul className="list-disc pl-4 text-[11px] space-y-0.5">
+                            {spamWarnings.map((w, i) => (
+                              <li key={i}>{w}</li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
+
+                      {/* Batch Send Progress Bar */}
+                      {rmSending && rmProgress.total > 0 && (
+                        <div className="space-y-1 bg-purple-50 border border-purple-200 rounded-xl p-3">
+                          <div className="flex justify-between text-[11px] font-bold text-purple-900">
+                            <span>Enviando lotes seguros (sin timeout en Vercel)...</span>
+                            <span>
+                              {rmProgress.sent} / {rmProgress.total}
+                            </span>
+                          </div>
+                          <div className="w-full h-2 bg-purple-200 rounded-full overflow-hidden">
+                            <div
+                              className="h-full bg-[#742384] transition-all duration-300"
+                              style={{
+                                width: `${Math.round((rmProgress.sent / rmProgress.total) * 100)}%`,
+                              }}
+                            />
+                          </div>
+                        </div>
+                      )}
+
+                      {rmStatus && (
+                        <p className="text-xs font-bold text-slate-800 bg-slate-100 px-3 py-2 rounded-xl">
+                          {rmStatus}
+                        </p>
+                      )}
+
+                      <div className="flex flex-wrap items-center gap-3 pt-1">
+                        <button
+                          type="button"
+                          onClick={handleSendRemarketing}
+                          disabled={rmSending || selectedEmails.length === 0}
+                          className="flex-1 flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-[#742384] hover:bg-[#5e1b6b] text-white font-bold text-xs shadow cursor-pointer disabled:opacity-50"
+                        >
+                          <Send className="w-4 h-4" />
+                          <span>
+                            {rmSending
+                              ? `Enviando (${rmProgress.sent}/${rmProgress.total})...`
+                              : `Enviar por SMTP a ${selectedEmails.length} cliente(s)`}
+                          </span>
+                        </button>
+                        <a
+                          href={`mailto:?bcc=${encodeURIComponent(
+                            selectedEmails.join(',')
+                          )}&subject=${encodeURIComponent(rmSubject)}&body=${encodeURIComponent(
+                            rmMessage
+                          )}`}
                     className="py-3 px-4 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 font-bold text-xs text-center"
                   >
                     Abrir en mi Correo (CCO)
@@ -971,6 +1194,9 @@ export default function Dashboard() {
               </div>
             </div>
           </div>
+              </div>
+            );
+          })()
         ) : activeView === 'orders' ? (
           <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
             {orders.length === 0 ? (

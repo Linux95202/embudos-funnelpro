@@ -69,6 +69,7 @@ const FUNNELS_FILE = path.join(DATA_DIR, 'funnels.json');
 const ORDERS_FILE = path.join(DATA_DIR, 'orders.json');
 const SMTP_FILE = path.join(DATA_DIR, 'smtp.json');
 const UNSUB_FILE = path.join(DATA_DIR, 'unsubscribed.json');
+const REMARKETING_FILE = path.join(DATA_DIR, 'remarketing-contacts.json');
 const AUTOPAY_FILE = path.join(DATA_DIR, 'autopay.json');
 const PAYMENT_DEFAULTS_FILE = path.join(DATA_DIR, 'payment-defaults.json');
 
@@ -206,6 +207,107 @@ async function writeSmtp(cfg) {
   }
   ensureDataFile();
   fs.writeFileSync(SMTP_FILE, JSON.stringify(cfg, null, 2), 'utf-8');
+}
+
+async function readRemarketingContacts() {
+  if (HAS_SUPABASE) {
+    const val = await sbGet('remarketing_contacts', []);
+    return Array.isArray(val) ? val : [];
+  }
+  if (!fs.existsSync(REMARKETING_FILE)) return [];
+  return JSON.parse(fs.readFileSync(REMARKETING_FILE, 'utf-8'));
+}
+
+async function writeRemarketingContacts(list) {
+  if (HAS_SUPABASE) {
+    await sbSet('remarketing_contacts', list);
+    return;
+  }
+  ensureDataFile();
+  fs.writeFileSync(REMARKETING_FILE, JSON.stringify(list, null, 2), 'utf-8');
+}
+
+async function upsertRemarketingContact({ email, funnelName = 'Producto', offerTitle = '', slug = '', status = 'abandono' }) {
+  const clean = String(email || '').trim().toLowerCase();
+  if (!clean || !clean.includes('@')) return;
+  try {
+    const list = await readRemarketingContacts();
+    const idx = list.findIndex((c) => c.email === clean);
+    const nowIso = new Date().toISOString();
+    if (idx === -1) {
+      list.unshift({
+        email: clean,
+        lastProduct: funnelName || 'Producto',
+        lastOffer: offerTitle || '',
+        lastSlug: slug || '',
+        lastDate: nowIso,
+        status: status === 'comprador' ? 'comprador' : 'abandono',
+        count: 1,
+      });
+    } else {
+      const prev = list[idx];
+      list[idx] = {
+        ...prev,
+        lastProduct: funnelName || prev.lastProduct || 'Producto',
+        lastOffer: offerTitle || prev.lastOffer || '',
+        lastSlug: slug || prev.lastSlug || '',
+        lastDate: nowIso,
+        status: prev.status === 'comprador' || status === 'comprador' ? 'comprador' : 'abandono',
+        count: (prev.count || 1) + 1,
+      };
+    }
+    await writeRemarketingContacts(list);
+  } catch {
+    // Non-blocking
+  }
+}
+
+async function maybeSendAutoDeliveryEmail(order) {
+  try {
+    if (!order || !order.customerEmail || !order.deliveryUrl || order.deliveryEmailSent) return false;
+    const cfg = await readSmtp();
+    if (!cfg || !cfg.autoSendDeliveryEmail || !cfg.user || !cfg.pass) return false;
+
+    const transporter = nodemailer.createTransport({
+      host: cfg.host || 'smtp.gmail.com',
+      port: Number(cfg.port) || 465,
+      secure: Number(cfg.port) === 465,
+      auth: { user: cfg.user, pass: cfg.pass },
+    });
+
+    const productLabel = order.offerTitle || order.funnelName || 'Tu Producto Digital';
+    const safeUrl = String(order.deliveryUrl).trim();
+    const htmlBody = `
+      <div style="font-family: Arial, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 16px; background: #ffffff;">
+        <h2 style="color: #065f46; margin: 0 0 10px;">🎉 ¡Pago verificado! Aquí tienes tu acceso</h2>
+        <p style="font-size: 14px; color: #334155; line-height: 1.6;">
+          Hola, confirmamos tu pago automático para <strong>${productLabel.replace(/</g, '&lt;')}</strong> (Pedido <strong>${order.orderCode || ''}</strong>).
+        </p>
+        <div style="margin: 24px 0; text-align: center;">
+          <a href="${safeUrl}" style="display: inline-block; background: #16a34a; color: #ffffff; font-weight: bold; text-decoration: none; padding: 14px 28px; border-radius: 12px; font-size: 15px;">📥 DESCARGAR MI PRODUCTO AHORA →</a>
+        </div>
+        <p style="font-size: 12px; color: #64748b; word-break: break-all;">
+          Si el botón no abre, copia y pega este enlace en tu navegador:<br/>${safeUrl.replace(/</g, '&lt;')}
+        </p>
+        <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 22px 0 12px;" />
+        <p style="font-size: 11px; color: #94a3b8; text-align: center; margin: 0;">
+          Gracias por tu compra • Entrega Digital Automática
+        </p>
+      </div>
+    `;
+
+    await transporter.sendMail({
+      from: `"${cfg.fromName || 'Entrega Digital'}" <${cfg.user}>`,
+      replyTo: cfg.user,
+      to: order.customerEmail,
+      subject: `✅ Tu acceso está listo: ${productLabel}`,
+      text: `¡Pago verificado! Descarga tu producto (${productLabel}) aquí:\n${safeUrl}\n\nPedido: ${order.orderCode || ''}`,
+      html: htmlBody,
+    });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 async function readAutoPayConfig() {
@@ -537,6 +639,15 @@ app.post('/api/orders', async (req, res) => {
     };
     orders.unshift(newOrder);
     await writeOrders(orders);
+    if (newOrder.customerEmail && newOrder.emailConsent !== false) {
+      await upsertRemarketingContact({
+        email: newOrder.customerEmail,
+        funnelName: newOrder.funnelName,
+        offerTitle: newOrder.offerTitle,
+        slug: newOrder.slug,
+        status: 'comprador',
+      });
+    }
     res.status(201).json(newOrder);
   } catch (err) {
     res.status(500).json({ error: 'Error al guardar pedido', details: err.message });
@@ -809,6 +920,15 @@ app.post('/api/autopay/create', async (req, res) => {
 
     orders.unshift(newOrder);
     await writeOrders(orders);
+    if (customerEmail && newOrder.emailConsent !== false) {
+      await upsertRemarketingContact({
+        email: customerEmail,
+        funnelName: newOrder.funnelName,
+        offerTitle: newOrder.offerTitle,
+        slug: newOrder.slug,
+        status: 'abandono',
+      });
+    }
 
     res.status(201).json({
       order_id: orderCode,
@@ -844,6 +964,28 @@ app.patch('/api/autopay/order/:orderCode', async (req, res) => {
     if (emailConsent !== undefined) orders[idx].emailConsent = Boolean(emailConsent);
     if (channel === 'yape' || channel === 'plin') orders[idx].channel = channel;
     await writeOrders(orders);
+    if (orders[idx].customerEmail && orders[idx].emailConsent !== false) {
+      const isPaid = orders[idx].status === 'pagado_auto' || orders[idx].status === 'verificado' || orders[idx].status === 'enviado';
+      await upsertRemarketingContact({
+        email: orders[idx].customerEmail,
+        funnelName: orders[idx].funnelName,
+        offerTitle: orders[idx].offerTitle,
+        slug: orders[idx].slug,
+        status: isPaid ? 'comprador' : 'abandono',
+      });
+      if (isPaid && !orders[idx].deliveryEmailSent) {
+        maybeSendAutoDeliveryEmail(orders[idx]).then(async (sent) => {
+          if (sent) {
+            const latest = await readOrders();
+            const i2 = latest.findIndex((o) => o.orderCode === orders[idx].orderCode);
+            if (i2 !== -1) {
+              latest[i2].deliveryEmailSent = true;
+              await writeOrders(latest);
+            }
+          }
+        }).catch(() => {});
+      }
+    }
     res.json({ ok: true });
   } catch (err) {
     res.status(500).json({ error: 'Error al actualizar orden', details: err.message });
@@ -889,6 +1031,27 @@ async function checkAndConfirmOrder(orderCode) {
       orders[idx].status = 'pagado_auto';
       orders[idx].verifiedAt = new Date().toISOString();
       await writeOrders(orders);
+      if (orders[idx].customerEmail && orders[idx].emailConsent !== false) {
+        upsertRemarketingContact({
+          email: orders[idx].customerEmail,
+          funnelName: orders[idx].funnelName,
+          offerTitle: orders[idx].offerTitle,
+          slug: orders[idx].slug,
+          status: 'comprador',
+        });
+      }
+      if (!orders[idx].deliveryEmailSent) {
+        maybeSendAutoDeliveryEmail(orders[idx]).then(async (sent) => {
+          if (sent) {
+            const latest = await readOrders();
+            const i2 = latest.findIndex((o) => o.orderCode === orders[idx].orderCode);
+            if (i2 !== -1) {
+              latest[i2].deliveryEmailSent = true;
+              await writeOrders(latest);
+            }
+          }
+        }).catch(() => {});
+      }
     }
   }
 
@@ -970,6 +1133,27 @@ app.post('/api/autopay/webhook', async (req, res) => {
     orders[idx].status = 'pagado_auto';
     orders[idx].verifiedAt = new Date().toISOString();
     await writeOrders(orders);
+    if (orders[idx].customerEmail && orders[idx].emailConsent !== false) {
+      upsertRemarketingContact({
+        email: orders[idx].customerEmail,
+        funnelName: orders[idx].funnelName,
+        offerTitle: orders[idx].offerTitle,
+        slug: orders[idx].slug,
+        status: 'comprador',
+      });
+    }
+    if (!orders[idx].deliveryEmailSent) {
+      maybeSendAutoDeliveryEmail(orders[idx]).then(async (sent) => {
+        if (sent) {
+          const latest = await readOrders();
+          const i2 = latest.findIndex((o) => o.orderCode === orders[idx].orderCode);
+          if (i2 !== -1) {
+            latest[i2].deliveryEmailSent = true;
+            await writeOrders(latest);
+          }
+        }
+      }).catch(() => {});
+    }
 
     res.json({
       ok: true,
@@ -983,31 +1167,55 @@ app.post('/api/autopay/webhook', async (req, res) => {
   }
 });
 
-// Remarketing: list unique captured customer emails (admin, respecting consent & unsubscribe)
+// Remarketing: list unique captured customer emails (merges persistent remarketing contacts + orders, respecting consent & unsubscribe)
 app.get('/api/remarketing/emails', requireAdmin, async (req, res) => {
   try {
-    const orders = await readOrders();
-    const unsubSet = new Set((await readUnsubscribed()).map((e) => String(e).toLowerCase()));
+    const [contacts, orders, unsubList] = await Promise.all([
+      readRemarketingContacts(),
+      readOrders(),
+      readUnsubscribed(),
+    ]);
+    const unsubSet = new Set(unsubList.map((e) => String(e).toLowerCase()));
     const map = new Map();
+
+    for (const c of contacts) {
+      const raw = String(c.email || '').trim().toLowerCase();
+      if (!raw || !raw.includes('@') || unsubSet.has(raw)) continue;
+      map.set(raw, {
+        email: raw,
+        lastProduct: c.lastProduct || 'Producto',
+        lastOffer: c.lastOffer || '',
+        lastSlug: c.lastSlug || '',
+        lastDate: c.lastDate || new Date().toISOString(),
+        status: c.status === 'comprador' ? 'comprador' : 'abandono',
+        count: c.count || 1,
+      });
+    }
+
     for (const ord of orders) {
       if (ord.emailConsent === false) continue;
       const raw = (ord.customerEmail || ord.customerContact || '').trim().toLowerCase();
-      if (!raw || !raw.includes('@')) continue;
+      if (!raw || !raw.includes('@') || unsubSet.has(raw)) continue;
+      const ordStatus =
+        ord.status === 'pagado_auto' || ord.status === 'verificado' || ord.status === 'enviado' || ord.status === 'pendiente'
+          ? 'comprador'
+          : 'abandono';
       if (!map.has(raw)) {
         map.set(raw, {
           email: raw,
           lastProduct: ord.funnelName || 'Producto',
           lastOffer: ord.offerTitle || '',
+          lastSlug: ord.slug || '',
           lastDate: ord.createdAt,
-          unsubscribed: unsubSet.has(raw),
+          status: ordStatus,
           count: 1,
         });
       } else {
         const item = map.get(raw);
-        item.count += 1;
+        if (ordStatus === 'comprador') item.status = 'comprador';
       }
     }
-    res.json(Array.from(map.values()).filter((item) => !item.unsubscribed));
+    res.json(Array.from(map.values()));
   } catch (err) {
     res.status(500).json({ error: 'Error al obtener correos', details: err.message });
   }
@@ -1033,12 +1241,19 @@ app.all('/api/remarketing/unsubscribe', async (req, res) => {
   }
 });
 
-// Remarketing SMTP config (admin)
+// Remarketing SMTP & Auto-Delivery Email config (admin)
 app.get('/api/remarketing/smtp', requireAdmin, async (req, res) => {
   try {
     const cfg = await readSmtp();
     if (!cfg) {
-      return res.json({ configured: false, host: 'smtp.gmail.com', port: 465, user: '', fromName: 'Ofertas Exclusivas' });
+      return res.json({
+        configured: false,
+        host: 'smtp.gmail.com',
+        port: 465,
+        user: '',
+        fromName: 'Ofertas Exclusivas',
+        autoSendDeliveryEmail: false,
+      });
     }
     res.json({
       configured: Boolean(cfg.user && cfg.pass),
@@ -1046,6 +1261,7 @@ app.get('/api/remarketing/smtp', requireAdmin, async (req, res) => {
       port: cfg.port || 465,
       user: cfg.user || '',
       fromName: cfg.fromName || 'Ofertas Exclusivas',
+      autoSendDeliveryEmail: Boolean(cfg.autoSendDeliveryEmail),
     });
   } catch (err) {
     res.status(500).json({ error: 'Error al leer SMTP', details: err.message });
@@ -1054,7 +1270,14 @@ app.get('/api/remarketing/smtp', requireAdmin, async (req, res) => {
 
 app.post('/api/remarketing/smtp', requireAdmin, async (req, res) => {
   try {
-    const { host = 'smtp.gmail.com', port = 465, user = '', pass = '', fromName = 'Ofertas Exclusivas' } = req.body || {};
+    const {
+      host = 'smtp.gmail.com',
+      port = 465,
+      user = '',
+      pass = '',
+      fromName = 'Ofertas Exclusivas',
+      autoSendDeliveryEmail,
+    } = req.body || {};
     const existing = (await readSmtp()) || {};
     const next = {
       host: String(host).trim(),
@@ -1062,11 +1285,55 @@ app.post('/api/remarketing/smtp', requireAdmin, async (req, res) => {
       user: String(user).trim(),
       pass: pass ? String(pass) : existing.pass || '',
       fromName: String(fromName).trim(),
+      autoSendDeliveryEmail:
+        autoSendDeliveryEmail !== undefined
+          ? Boolean(autoSendDeliveryEmail)
+          : Boolean(existing.autoSendDeliveryEmail),
     };
     await writeSmtp(next);
-    res.json({ ok: true, configured: Boolean(next.user && next.pass) });
+    res.json({
+      ok: true,
+      configured: Boolean(next.user && next.pass),
+      autoSendDeliveryEmail: next.autoSendDeliveryEmail,
+    });
   } catch (err) {
     res.status(500).json({ error: 'Error al guardar SMTP', details: err.message });
+  }
+});
+
+// Remarketing: Generate anti-spam persuasive email copy by segment & funnel
+app.post('/api/remarketing/generate-copy', requireAdmin, async (req, res) => {
+  try {
+    const { funnelId = '', segment = 'todos' } = req.body || {};
+    const funnels = await readFunnels();
+    const fnl = funnels.find((f) => f.id === funnelId) || funnels[0];
+    if (!fnl) {
+      return res.status(404).json({ error: 'No hay embudos disponibles.' });
+    }
+    const baseUrl = `${req.protocol}://${req.get('host')}`;
+    const url = `${baseUrl}/f/${fnl.slug}`;
+    const title = fnl.hero?.headline || fnl.name;
+    const sub = fnl.hero?.subheadline || '';
+    const curr = fnl.pricing?.currency || 'S/';
+    const price = fnl.pricing?.offerPrice || '';
+
+    let subject = `Acceso especial hoy: ${fnl.name} (${curr} ${price})`;
+    let message = '';
+
+    if (segment === 'abandono') {
+      subject = `¿Tuviste algún inconveniente con tu acceso a ${fnl.name}?`;
+      message = `¡Hola!\n\nVimos que hace poco estuviste a un paso de obtener "${title}", pero no llegaste a completar tu pago.\n\nSi tuviste alguna duda con Yape o Plin, recuerda que el sistema verifica tu transferencia en segundos y te entrega tu enlace de descarga al instante.\n\n👉 Retoma tu acceso aquí con el precio especial de ${curr} ${price}:\n${url}\n\nSi necesitas ayuda, responde este correo y te asistimos de inmediato.`;
+    } else if (segment === 'comprador') {
+      subject = `Por ser cliente: acceso preferencial a ${fnl.name}`;
+      message = `¡Hola!\n\nGracias por haber confiado en nosotros anteriormente. Por ser parte de nuestra comunidad de clientes, te compartimos este nuevo material digital que complementa lo que ya tienes:\n\n✨ ${title}\n${sub ? `\n${sub}\n` : ''}\n⚡ Precio especial para clientes: ${curr} ${price} (descarga inmediata por Yape / Plin)\n\nMíralo aquí antes de que cierre la oferta:\n${url}`;
+    } else {
+      subject = `Disponible hoy: ${fnl.name} por ${curr} ${price}`;
+      message = `¡Hola!\n\nQueremos compartir contigo uno de nuestros materiales digitales más solicitados:\n\n👉 ${title}\n${sub ? `\n${sub}\n` : ''}\n⚡ Acceso inmediato por ${curr} ${price} pagando con Yape o Plin (entrega automática al instante).\n\nRevisa todos los detalles aquí:\n${url}`;
+    }
+
+    res.json({ ok: true, subject, message, funnelUrl: url });
+  } catch (err) {
+    res.status(500).json({ error: 'Error al generar correo', details: err.message });
   }
 });
 
