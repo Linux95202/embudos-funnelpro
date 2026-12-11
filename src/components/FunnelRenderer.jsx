@@ -224,7 +224,7 @@ export default function FunnelRenderer({ funnel, isPreview = false, onTrack }) {
             <div className="relative isolate rounded-2xl overflow-hidden bg-slate-900 border border-slate-200 aspect-square sm:aspect-[4/3] shadow-sm">
               {activeMedia?.kind === 'video' && activeMedia.parsed && !isCheckoutOpen ? (
                 activeMedia.parsed.type === 'iframe' ? (
-                  !videoActivated && allImages[0] ? (
+                  activeMedia.parsed.supportsAutoplay && !videoActivated && allImages[0] ? (
                     <button
                       type="button"
                       onClick={() => setVideoActivated(true)}
@@ -246,7 +246,11 @@ export default function FunnelRenderer({ funnel, isPreview = false, onTrack }) {
                     </button>
                   ) : (
                     <iframe
-                      src={activeMedia.parsed.src}
+                      src={
+                        videoActivated && activeMedia.parsed.autoplaySrc
+                          ? activeMedia.parsed.autoplaySrc
+                          : activeMedia.parsed.src
+                      }
                       title="Video del producto"
                       className="w-full h-full border-0 relative z-0"
                       allow="autoplay; encrypted-media; picture-in-picture"

@@ -30,6 +30,8 @@ export function parseVideoUrl(rawUrl) {
     return {
       type: 'iframe',
       src: `https://www.youtube.com/embed/${ytMatch[1]}?rel=0`,
+      autoplaySrc: `https://www.youtube.com/embed/${ytMatch[1]}?rel=0&autoplay=1`,
+      supportsAutoplay: true,
       label: 'YouTube',
     };
   }
@@ -40,6 +42,8 @@ export function parseVideoUrl(rawUrl) {
     return {
       type: 'iframe',
       src: `https://player.vimeo.com/video/${vimeoMatch[1]}`,
+      autoplaySrc: `https://player.vimeo.com/video/${vimeoMatch[1]}?autoplay=1`,
+      supportsAutoplay: true,
       label: 'Vimeo',
     };
   }
