@@ -19,6 +19,7 @@ export function parseVideoUrl(rawUrl) {
     return {
       type: 'iframe',
       src: `https://drive.google.com/file/d/${driveMatch[1]}/preview`,
+      autoplaySrc: `https://drive.google.com/file/d/${driveMatch[1]}/preview?autoplay=1`,
       label: 'Google Drive',
     };
   }
@@ -54,6 +55,7 @@ export function parseVideoUrl(rawUrl) {
     return {
       type: 'iframe',
       src: `https://www.tiktok.com/embed/v2/${tiktokMatch[1]}`,
+      autoplaySrc: `https://www.tiktok.com/embed/v2/${tiktokMatch[1]}?autoplay=1`,
       label: 'TikTok',
     };
   }

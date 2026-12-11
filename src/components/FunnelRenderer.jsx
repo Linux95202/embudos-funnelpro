@@ -224,7 +224,7 @@ export default function FunnelRenderer({ funnel, isPreview = false, onTrack }) {
             <div className="relative isolate rounded-2xl overflow-hidden bg-slate-900 border border-slate-200 aspect-square sm:aspect-[4/3] shadow-sm">
               {activeMedia?.kind === 'video' && activeMedia.parsed && !isCheckoutOpen ? (
                 activeMedia.parsed.type === 'iframe' ? (
-                  activeMedia.parsed.supportsAutoplay && !videoActivated && allImages[0] ? (
+                  !videoActivated && allImages[0] ? (
                     <button
                       type="button"
                       onClick={() => setVideoActivated(true)}
